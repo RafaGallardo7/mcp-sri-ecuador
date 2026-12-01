@@ -5,6 +5,10 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Se mantiene la URL de workers.dev y se agrega la ruta en el dominio propio.
+  // Otros MCPs de OneProTech pueden usar mcp.oneprotech.com/<otro>* con sus propios Workers.
+  "workers_dev": true,
+  "routes": [{ "pattern": "mcp.oneprotech.com/sri*", "zone_name": "oneprotech.com" }],
   "vars": {
     "SRI_AMBIENTE": "pruebas"
   },

@@ -46,6 +46,19 @@ describe("worker (Streamable HTTP)", () => {
     expect(JSON.parse(result.content[0]!.text)).toMatchObject({ valido: true, tipoContribuyente: "sociedad_privada" });
   });
 
+  it("también responde bajo el prefijo /sri (mcp.oneprotech.com/sri)", async () => {
+    const home = await worker.fetch(new Request("https://mcp.oneprotech.com/sri"), env);
+    expect(await home.json()).toMatchObject({ endpoint: "https://mcp.oneprotech.com/sri/mcp" });
+
+    const req = rpc("tools/list");
+    const r = await worker.fetch(new Request("https://mcp.oneprotech.com/sri/mcp", req), env);
+    const { result } = (await r.json()) as { result: { tools: unknown[] } };
+    expect(result.tools).toHaveLength(5);
+
+    const otro = await worker.fetch(new Request("https://mcp.oneprotech.com/sri/otra"), env);
+    expect(otro.status).toBe(404);
+  });
+
   it("responde CORS en preflight y 404 en otras rutas", async () => {
     const pre = await worker.fetch(new Request("https://mcp.example.com/mcp", { method: "OPTIONS" }), env);
     expect(pre.status).toBe(204);

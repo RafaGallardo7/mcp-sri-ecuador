@@ -25,6 +25,21 @@ function conCors(respuesta: Response): Response {
   return new Response(respuesta.body, { status: respuesta.status, statusText: respuesta.statusText, headers });
 }
 
+/**
+ * El mismo Worker responde en dos lugares:
+ * - https://mcp-sri-ecuador.<cuenta>.workers.dev/mcp
+ * - https://mcp.oneprotech.com/sri/mcp  (ruta compartida con otros MCPs de OneProTech)
+ * Se quita el prefijo /sri para que el resto del código no dependa del dominio.
+ */
+const PREFIJO = "/sri";
+
+export function normalizarRuta(pathname: string): { ruta: string; base: string } {
+  if (pathname === PREFIJO || pathname.startsWith(`${PREFIJO}/`)) {
+    return { ruta: pathname.slice(PREFIJO.length) || "/", base: PREFIJO };
+  }
+  return { ruta: pathname, base: "" };
+}
+
 function portada(origen: string): Response {
   const info = {
     nombre: "mcp-sri-ecuador",
@@ -49,10 +64,11 @@ function portada(origen: string): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const { ruta, base } = normalizarRuta(url.pathname);
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    if (url.pathname === "/" && request.method === "GET") return portada(url.origin);
-    if (url.pathname !== "/mcp") return new Response("No encontrado", { status: 404, headers: CORS });
+    if (ruta === "/" && request.method === "GET") return portada(url.origin + base);
+    if (ruta !== "/mcp") return new Response("No encontrado", { status: 404, headers: CORS });
 
     // Sin estado: un servidor y un transporte por solicitud.
     const ambiente: Ambiente = env.SRI_AMBIENTE === "produccion" ? "produccion" : "pruebas";
