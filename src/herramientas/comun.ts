@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FORMAS_PAGO, TARIFAS_IVA, TIPOS_IDENTIFICACION, type Ambiente } from "../core/catalogos.js";
 import type { SriClient } from "../core/sriClient.js";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 export type ClienteSri = Pick<SriClient, "enviarComprobante" | "consultarAutorizacion">;
 
@@ -13,6 +13,20 @@ export interface OpcionesPublicas {
   crearCliente?: (ambiente: Ambiente) => ClienteSri;
 }
 
+/** Límites de largo tomados del XSD de comprobantes del SRI (y topes prácticos de seguridad). */
+export const LIM = {
+  texto: 300,
+  codigo: 25,
+  identificacion: 20,
+  items: 500,
+  pagos: 20,
+  camposAdicionales: 15,
+  monto: 1_000_000_000,
+} as const;
+
+const texto = (max: number = LIM.texto) => z.string().max(max);
+const monto = () => z.number().max(LIM.monto);
+
 export const enumDe = <T extends Record<string, unknown>>(obj: T) =>
   z.enum(Object.keys(obj) as [keyof T & string, ...(keyof T & string)[]]);
 
@@ -22,52 +36,59 @@ export const ambienteSchema = z
   .describe("Ambiente del SRI. Por defecto: el configurado en SRI_AMBIENTE o 'pruebas'.");
 
 const itemSchema = z.object({
-  codigoPrincipal: z.string(),
-  codigoAuxiliar: z.string().optional(),
-  descripcion: z.string(),
-  cantidad: z.number().positive(),
-  precioUnitario: z.number().nonnegative(),
-  descuento: z.number().nonnegative().optional(),
+  codigoPrincipal: texto(LIM.codigo),
+  codigoAuxiliar: texto(LIM.codigo).optional(),
+  descripcion: texto(),
+  cantidad: monto().positive(),
+  precioUnitario: monto().nonnegative(),
+  descuento: monto().nonnegative().optional(),
   tarifaIva: enumDe(TARIFAS_IVA).default("15").describe("Tarifa de IVA: '15' (general), '0', '5', 'exento', 'noObjeto'…"),
 });
 
 export const facturaShape = {
   ambiente: ambienteSchema,
-  fechaEmision: z.string().describe("aaaa-mm-dd o dd/mm/aaaa"),
-  establecimiento: z.string().default("001"),
-  puntoEmision: z.string().default("001"),
-  secuencial: z.union([z.string(), z.number()]),
-  codigoNumerico: z.string().optional(),
+  fechaEmision: texto(10).describe("aaaa-mm-dd o dd/mm/aaaa"),
+  establecimiento: texto(3).default("001"),
+  puntoEmision: texto(3).default("001"),
+  secuencial: z.union([texto(9), z.number().int().nonnegative().max(999_999_999)]),
+  codigoNumerico: texto(8).optional(),
   emisor: z.object({
-    ruc: z.string(),
-    razonSocial: z.string(),
-    nombreComercial: z.string().optional(),
-    dirMatriz: z.string(),
-    dirEstablecimiento: z.string().optional(),
+    ruc: texto(13),
+    razonSocial: texto(),
+    nombreComercial: texto().optional(),
+    dirMatriz: texto(),
+    dirEstablecimiento: texto().optional(),
     obligadoContabilidad: z.boolean().optional(),
-    contribuyenteEspecial: z.string().optional(),
-    contribuyenteRimpe: z.string().optional(),
-    agenteRetencion: z.string().optional(),
+    contribuyenteEspecial: texto(13).optional(),
+    contribuyenteRimpe: texto(50).optional(),
+    agenteRetencion: texto(8).optional(),
   }),
   comprador: z.object({
     tipoIdentificacion: enumDe(TIPOS_IDENTIFICACION),
-    identificacion: z.string(),
-    razonSocial: z.string(),
-    direccion: z.string().optional(),
+    identificacion: texto(LIM.identificacion),
+    razonSocial: texto(),
+    direccion: texto().optional(),
   }),
-  items: z.array(itemSchema).min(1),
+  items: z.array(itemSchema).min(1).max(LIM.items),
   pagos: z
     .array(
       z.object({
         formaPago: enumDe(FORMAS_PAGO),
-        total: z.number().optional(),
-        plazo: z.number().optional(),
-        unidadTiempo: z.string().optional(),
+        total: monto().optional(),
+        plazo: monto().optional(),
+        unidadTiempo: texto(10).optional(),
       }),
     )
+    .max(LIM.pagos)
     .optional(),
-  propina: z.number().nonnegative().optional(),
-  infoAdicional: z.record(z.string(), z.string()).optional().describe("Campos adicionales, p. ej. { Email: '...' }"),
+  propina: monto().nonnegative().optional(),
+  infoAdicional: z
+    .record(texto(LIM.texto), texto())
+    .refine((r) => Object.keys(r).length <= LIM.camposAdicionales, {
+      message: `Máximo ${LIM.camposAdicionales} campos adicionales`,
+    })
+    .optional()
+    .describe("Campos adicionales (máx. 15), p. ej. { Email: '...' }"),
 };
 
 export function json(datos: unknown) {

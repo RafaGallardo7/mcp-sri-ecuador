@@ -67,3 +67,10 @@ describe("worker (Streamable HTTP)", () => {
     expect(otro.status).toBe(404);
   });
 });
+
+describe("módulo principal del Worker", () => {
+  it("solo exporta `default` (Cloudflare trata cada export como un entrypoint)", async () => {
+    const modulo = await import("../src/worker.js");
+    expect(Object.keys(modulo)).toEqual(["default"]);
+  });
+});

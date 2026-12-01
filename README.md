@@ -58,6 +58,17 @@ con tu propio certificado**: el servidor público nunca recibe ni guarda firmas 
 
 Para desplegar tu propia copia: `npx wrangler login` y `npm run deploy`.
 
+### Seguridad y privacidad del servidor público
+
+- **Límites de uso por IP:** 60 solicitudes/minuto en general y 10/minuto para `sri_consultar_autorizacion`,
+  para que nadie use el servidor para saturar al SRI. Al superarlos responde `429` con `Retry-After`.
+- **Límites de tamaño:** 64 KB por solicitud y largos máximos por campo según el XSD del SRI
+  (p. ej. 300 caracteres en descripciones, 25 en códigos, 500 ítems y 15 campos adicionales por factura).
+- **Cabeceras de seguridad:** `nosniff`, `no-referrer`, `X-Frame-Options: DENY`, HSTS y CSP restrictiva.
+- **Privacidad:** el servidor no guarda ni registra el contenido de las solicitudes (RUC, facturas, claves de acceso);
+  hay un test que lo verifica.
+- **Sin firma:** el servidor público nunca recibe certificados ni emite comprobantes.
+
 ## Instalación
 
 Requiere Node.js 20 o superior.

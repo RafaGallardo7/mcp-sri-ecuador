@@ -1,6 +1,6 @@
 {
   "name": "mcp-sri-ecuador",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Servidor MCP para facturación electrónica del SRI (Ecuador): XML de factura, firma XAdES-BES, envío y autorización.",
   "type": "module",
   "license": "MIT",
