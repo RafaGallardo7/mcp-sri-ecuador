@@ -26,16 +26,28 @@ describe("servidor MCP (end-to-end en memoria)", () => {
     return (r.content as Array<{ type: string; text: string }>)[0]!.text;
   }
 
-  it("expone las 6 herramientas", async () => {
+  it("expone las 9 herramientas", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "sri_consultar_autorizacion",
+      "sri_emitir_factura",
       "sri_enviar_comprobante",
+      "sri_firmar_comprobante",
       "sri_generar_clave_acceso",
       "sri_generar_factura_xml",
+      "sri_info_certificado",
       "sri_validar_clave_acceso",
       "sri_validar_identificacion",
     ]);
+    // Las herramientas que emiten piden confirmación al cliente MCP.
+    const emitir = tools.find((t) => t.name === "sri_emitir_factura");
+    expect(emitir?.annotations?.destructiveHint).toBe(true);
+  });
+
+  it("las herramientas de firma explican cómo configurar el certificado si falta", async () => {
+    const r = await client.callTool({ name: "sri_info_certificado", arguments: {} });
+    expect(r.isError).toBe(true);
+    expect(texto(r)).toMatch(/SRI_P12_PATH/);
   });
 
   it("sri_generar_clave_acceso usa valores por defecto", async () => {
