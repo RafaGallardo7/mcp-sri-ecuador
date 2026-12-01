@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml/badge.svg)](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/mcp-sri-ecuador?logo=npm)](https://www.npmjs.com/package/mcp-sri-ecuador)
+[![mcp-sri-ecuador MCP server](https://glama.ai/mcp/servers/RafaGallardo7/mcp-sri-ecuador/badges/score.svg)](https://glama.ai/mcp/servers/RafaGallardo7/mcp-sri-ecuador)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![MCP remoto](https://img.shields.io/badge/MCP%20remoto-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://mcp.oneprotech.com/sri)
 
@@ -69,6 +70,12 @@ Para desplegar tu propia copia: `npx wrangler login` y `npm run deploy`.
 - **Privacidad:** el servidor no guarda ni registra el contenido de las solicitudes (RUC, facturas, claves de acceso);
   hay un test que lo verifica.
 - **Sin firma:** el servidor público nunca recibe certificados ni emite comprobantes.
+
+## Probarlo en Glama
+
+El servidor está listado en [Glama](https://glama.ai/mcp/servers/RafaGallardo7/mcp-sri-ecuador), donde puedes
+ver sus herramientas, revisar su puntaje de calidad y probarlo en línea con el
+[MCP Inspector](https://glama.ai/mcp/inspector) antes de instalarlo.
 
 ## Instalación
 
