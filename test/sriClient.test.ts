@@ -90,6 +90,16 @@ describe("SriClient", () => {
     await expect(cliente.consultarAutorizacion(CLAVE)).rejects.toThrow(/500: Servicio no disponible/);
   });
 
+  it("llama a fetch sin cambiar su `this` (requisito de Cloudflare Workers)", async () => {
+    // Simula el fetch nativo de Workers, que falla si se invoca como método de otro objeto.
+    const fetchEstricto = function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      return Promise.resolve(respuesta(AUTORIZADO));
+    } as unknown as typeof fetch;
+    const cliente = new SriClient({ ambiente: "pruebas", fetch: fetchEstricto });
+    await expect(cliente.consultarAutorizacion(CLAVE)).resolves.toMatchObject({ numeroComprobantes: 1 });
+  });
+
   it("valida la clave antes de llamar al SRI", async () => {
     const fetchMock = vi.fn();
     const cliente = new SriClient({ ambiente: "pruebas", fetch: fetchMock as unknown as typeof fetch });
