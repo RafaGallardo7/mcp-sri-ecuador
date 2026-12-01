@@ -125,7 +125,9 @@ export class SriClient {
     const texto = await respuesta.text();
     if (!respuesta.ok) {
       const falla = valor(texto, "faultstring");
-      throw new Error(`SRI respondió HTTP ${respuesta.status}${falla ? `: ${falla}` : ""}`);
+      // Se recorta el detalle: el SRI a veces devuelve trazas internas largas.
+      const detalle = falla ? `: ${falla.slice(0, 200)}` : "";
+      throw new Error(`SRI respondió HTTP ${respuesta.status}${detalle}`);
     }
     return texto;
   }

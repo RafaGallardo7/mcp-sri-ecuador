@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] - 2026-12-01
+
+### Seguridad (servidor público)
+- Límite de uso por IP con el rate limiting nativo de Workers: 60/min general y 10/min para consultas al SRI.
+- Límite de 64 KB por solicitud y largos máximos por campo según el XSD del SRI.
+- Cabeceras de seguridad (nosniff, no-referrer, X-Frame-Options, HSTS, CSP).
+- Página informativa al abrir `/mcp` o la portada desde un navegador.
+- Los errores del SRI se recortan para no exponer trazas internas largas.
+- Tests de seguridad (límites, tamaños, cabeceras y que no se registren datos) y test que impide exports extra en el módulo del Worker.
+
 ## [0.3.0] - 2026-12-01
 
 ### Añadido

@@ -5,7 +5,7 @@ import { desglosarClaveAcceso, generarClaveAcceso, validarClaveAcceso } from "..
 import { construirFactura } from "../core/factura.js";
 import { validarIdentificacion } from "../core/identificacion.js";
 import { SriClient } from "../core/sriClient.js";
-import { ambienteSchema, enumDe, error, facturaShape, json, VERSION, type OpcionesPublicas } from "./comun.js";
+import { ambienteSchema, enumDe, error, facturaShape, json, LIM, VERSION, type OpcionesPublicas } from "./comun.js";
 
 /**
  * Herramientas que no necesitan certificado de firma. Este módulo no importa nada de firma,
@@ -22,14 +22,16 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
       description:
         "Genera la clave de acceso de 49 dígitos (con dígito verificador módulo 11) de un comprobante electrónico del SRI.",
       inputSchema: {
-        fechaEmision: z.string().describe("Fecha de emisión en formato aaaa-mm-dd o dd/mm/aaaa"),
+        fechaEmision: z.string().max(10).describe("Fecha de emisión en formato aaaa-mm-dd o dd/mm/aaaa"),
         tipoComprobante: enumDe(TIPOS_COMPROBANTE).default("factura"),
-        ruc: z.string().describe("RUC del emisor (13 dígitos)"),
+        ruc: z.string().max(13).describe("RUC del emisor (13 dígitos)"),
         ambiente: ambienteSchema,
-        establecimiento: z.string().default("001"),
-        puntoEmision: z.string().default("001"),
-        secuencial: z.union([z.string(), z.number()]).describe("Secuencial del comprobante, hasta 9 dígitos"),
-        codigoNumerico: z.string().optional().describe("8 dígitos; si se omite se genera al azar"),
+        establecimiento: z.string().max(3).default("001"),
+        puntoEmision: z.string().max(3).default("001"),
+        secuencial: z
+          .union([z.string().max(9), z.number().int().nonnegative().max(999_999_999)])
+          .describe("Secuencial del comprobante, hasta 9 dígitos"),
+        codigoNumerico: z.string().max(8).optional().describe("8 dígitos; si se omite se genera al azar"),
       },
       annotations: { readOnlyHint: true },
     },
@@ -48,7 +50,7 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
     {
       title: "Validar clave de acceso",
       description: "Verifica el dígito verificador de una clave de acceso y la desglosa en sus campos.",
-      inputSchema: { claveAcceso: z.string() },
+      inputSchema: { claveAcceso: z.string().max(49) },
       annotations: { readOnlyHint: true },
     },
     async ({ claveAcceso }) => {
@@ -67,7 +69,7 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
       title: "Validar cédula o RUC",
       description:
         "Valida una cédula (10 dígitos) o RUC (13 dígitos) ecuatoriano con los algoritmos módulo 10/11 e indica el tipo de contribuyente.",
-      inputSchema: { identificacion: z.string() },
+      inputSchema: { identificacion: z.string().max(LIM.identificacion) },
       annotations: { readOnlyHint: true },
     },
     async ({ identificacion }) => json(validarIdentificacion(identificacion)),
@@ -96,7 +98,7 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
     {
       title: "Consultar autorización",
       description: "Consulta en el SRI el estado de autorización de un comprobante por su clave de acceso.",
-      inputSchema: { claveAcceso: z.string(), ambiente: ambienteSchema },
+      inputSchema: { claveAcceso: z.string().length(49).regex(/^\d+$/, "Solo dígitos"), ambiente: ambienteSchema },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ claveAcceso, ambiente }) => {
