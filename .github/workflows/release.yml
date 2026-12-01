@@ -3,7 +3,7 @@ name: Publicar (npm + MCP Registry)
 # Se ejecuta al publicar un release/tag de versión (por ejemplo v0.4.1).
 # También se puede lanzar a mano (Actions → "Publicar" → Run workflow) para reintentar:
 # si la versión ya está en npm, solo se registra en el MCP Registry.
-# Requiere el secret NPM_TOKEN. El MCP Registry usa GitHub OIDC: no necesita secret.
+# Sin secrets: npm usa Trusted Publishing (OIDC) y el MCP Registry usa GitHub OIDC.
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance + login OIDC al MCP Registry
+  id-token: write # Trusted Publishing de npm + login OIDC al MCP Registry
 
 jobs:
   publicar:
@@ -25,6 +25,9 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
           cache: npm
+
+      # Trusted Publishing requiere npm 11.5.1 o superior.
+      - run: npm install -g npm@latest
 
       - run: npm ci
 
@@ -48,10 +51,8 @@ jobs:
           if npm view "mcp-sri-ecuador@${{ steps.version.outputs.version }}" version >/dev/null 2>&1; then
             echo "La versión ya está en npm; se omite."
           else
-            npm publish --provenance --access public
+            npm publish --access public
           fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       # npm revisa los paquetes nuevos antes de liberarlos; el MCP Registry exige que la versión ya sea visible.
       - name: Esperar a que la versión sea visible en npm
