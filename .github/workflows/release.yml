@@ -1,12 +1,14 @@
 name: Publicar (npm + MCP Registry)
 
-# Se ejecuta al subir un tag de versión, por ejemplo: git tag v0.4.1 && git push origin v0.4.1
-# Requiere el secret NPM_TOKEN (token "Automation" o "Granular" con permiso de publicación).
-# El MCP Registry usa GitHub OIDC: no necesita secret.
+# Se ejecuta al publicar un release/tag de versión (por ejemplo v0.4.1).
+# También se puede lanzar a mano (Actions → "Publicar" → Run workflow) para reintentar:
+# si la versión ya está en npm, solo se registra en el MCP Registry.
+# Requiere el secret NPM_TOKEN. El MCP Registry usa GitHub OIDC: no necesita secret.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,23 +28,41 @@ jobs:
 
       - run: npm ci
 
-      - name: El tag coincide con package.json y server.json
+      - name: Versiones coherentes (tag, package.json y server.json)
+        id: version
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           PKG=$(node -p "require('./package.json').version")
           SRV=$(node -p "require('./server.json').version")
           SRVPKG=$(node -p "require('./server.json').packages[0].version")
-          echo "tag=$TAG package=$PKG server=$SRV server.package=$SRVPKG"
-          test "$TAG" = "$PKG" && test "$TAG" = "$SRV" && test "$TAG" = "$SRVPKG"
+          echo "package=$PKG server=$SRV server.package=$SRVPKG ref=$GITHUB_REF_NAME"
+          test "$PKG" = "$SRV" && test "$PKG" = "$SRVPKG"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then test "${GITHUB_REF_NAME#v}" = "$PKG"; fi
+          echo "version=$PKG" >> "$GITHUB_OUTPUT"
 
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
 
-      - name: Publicar en npm
-        run: npm publish --provenance --access public
+      - name: Publicar en npm (si la versión aún no existe)
+        run: |
+          if npm view "mcp-sri-ecuador@${{ steps.version.outputs.version }}" version >/dev/null 2>&1; then
+            echo "La versión ya está en npm; se omite."
+          else
+            npm publish --provenance --access public
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # npm revisa los paquetes nuevos antes de liberarlos; el MCP Registry exige que la versión ya sea visible.
+      - name: Esperar a que la versión sea visible en npm
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf "https://registry.npmjs.org/mcp-sri-ecuador/${{ steps.version.outputs.version }}" >/dev/null; then
+              echo "Visible en npm."; exit 0
+            fi
+            echo "Aún no visible ($i/60), esperando 20 s…"; sleep 20
+          done
+          echo "La versión no apareció en npm a tiempo."; exit 1
 
       - name: Instalar mcp-publisher
         run: |
