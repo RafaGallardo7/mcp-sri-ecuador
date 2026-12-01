@@ -9,3 +9,5 @@ coverage/
 *.p12
 *.pfx
 .DS_Store
+.wrangler/
+.dev.vars

@@ -5,5 +5,6 @@ export * from "./core/identificacion.js";
 export * from "./core/factura.js";
 export * from "./core/sriClient.js";
 export { crearServidor, VERSION, type OpcionesServidor, type ClienteSri } from "./server.js";
+export { crearServidorPublico, registrarHerramientasPublicas } from "./herramientas/publicas.js";
 export * from "./core/firma.js";
 export * from "./core/emision.js";

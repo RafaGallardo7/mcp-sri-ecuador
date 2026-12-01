@@ -1,0 +1,14 @@
+{
+  // Despliegue público en Cloudflare Workers: npx wrangler deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mcp-sri-ecuador",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "SRI_AMBIENTE": "pruebas"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
