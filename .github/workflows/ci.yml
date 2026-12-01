@@ -21,3 +21,20 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run coverage
+
+  # Verifica la firma XAdES-BES con una implementación independiente (libxml2 + cryptography).
+  firma-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: pip install lxml cryptography
+      - run: npx tsx scripts/firmar-ejemplo.ts firmado.xml cert.pem
+      - run: python scripts/verificar_firma.py firmado.xml cert.pem

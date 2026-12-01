@@ -4,9 +4,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 Servidor **MCP (Model Context Protocol)** para la **facturación electrónica del SRI de Ecuador**.
-Permite que Claude, Cursor, Copilot o cualquier cliente MCP genere claves de acceso, valide RUC/cédulas,
-arme el XML de una factura con el IVA calculado y consulte su autorización en el SRI. También puedes usarlo
-como **librería TypeScript** sin MCP.
+Permite que Claude, Cursor, Copilot o cualquier cliente MCP **emita facturas electrónicas de punta a punta**:
+arma el XML con el IVA calculado, lo **firma con XAdES-BES** usando tu certificado `.p12`, lo envía al SRI y
+espera la autorización. También puedes usarlo como **librería TypeScript** sin MCP.
 
 > 🇬🇧 *MCP server for Ecuador's SRI e-invoicing: access keys (módulo 11), RUC/ID validation,
 > invoice XML v1.1.0 and SRI SOAP web services.*
@@ -19,6 +19,9 @@ como **librería TypeScript** sin MCP.
 | `sri_validar_clave_acceso` | Verifica y desglosa una clave de acceso | No |
 | `sri_validar_identificacion` | Valida cédula / RUC (persona natural, sociedad privada, entidad pública) | No |
 | `sri_generar_factura_xml` | XML de factura **v1.1.0** con subtotales, descuentos, IVA por tarifa, pagos e info adicional | No |
+| `sri_info_certificado` | Titular, emisor y vigencia del `.p12` configurado | No |
+| `sri_firmar_comprobante` | Firma **XAdES-BES** (enveloped, C14N, RSA-SHA1) de cualquier comprobante | No |
+| `sri_emitir_factura` | **Todo en uno**: genera → firma → envía → espera la autorización | Sí |
 | `sri_enviar_comprobante` | Envía un XML **ya firmado** al web service de recepción | Sí |
 | `sri_consultar_autorizacion` | Consulta el estado de autorización por clave de acceso | Sí |
 
@@ -27,8 +30,9 @@ Ejemplo de conversación con Claude:
 > *"Genera una factura de prueba de OneProTech para consumidor final: 2 horas de consultoría a $50 + IVA 15 %,
 > pago con tarjeta de crédito."*
 
-Claude llama a `sri_generar_factura_xml` y devuelve el XML, la clave de acceso y los totales
-(`totalSinImpuestos: 100`, `IVA 15 %: 15`, `importeTotal: 115`).
+Claude llama a `sri_emitir_factura` y devuelve el estado (`AUTORIZADO`), el número de autorización, los totales
+(`totalSinImpuestos: 100`, `IVA 15 %: 15`, `importeTotal: 115`) y el XML firmado para que lo archives.
+Las herramientas que emiten están marcadas como destructivas, así que el cliente MCP te pide confirmación antes de enviar.
 
 ## Instalación
 
@@ -51,7 +55,11 @@ Agrega el servidor a tu configuración de MCP (`claude_desktop_config.json`):
     "sri-ecuador": {
       "command": "node",
       "args": ["C:/ruta/a/mcp-sri-ecuador/dist/index.js"],
-      "env": { "SRI_AMBIENTE": "pruebas" }
+      "env": {
+        "SRI_AMBIENTE": "pruebas",
+        "SRI_P12_PATH": "C:/ruta/segura/mi-firma.p12",
+        "SRI_P12_PASSWORD": "la-clave-de-tu-firma"
+      }
     }
   }
 }
@@ -60,7 +68,7 @@ Agrega el servidor a tu configuración de MCP (`claude_desktop_config.json`):
 En Claude Code:
 
 ```bash
-claude mcp add sri-ecuador -e SRI_AMBIENTE=pruebas -- node /ruta/a/mcp-sri-ecuador/dist/index.js
+claude mcp add sri-ecuador -e SRI_AMBIENTE=pruebas -e SRI_P12_PATH=/ruta/mi-firma.p12 -e SRI_P12_PASSWORD=... -- node /ruta/a/mcp-sri-ecuador/dist/index.js
 ```
 
 Para explorar las herramientas de forma visual: `npm run inspect` (MCP Inspector).
@@ -70,13 +78,18 @@ Para explorar las herramientas de forma visual: `npm run inspect` (MCP Inspector
 | Variable | Valores | Por defecto |
 |---|---|---|
 | `SRI_AMBIENTE` | `pruebas` \| `produccion` | `pruebas` |
+| `SRI_P12_PATH` | Ruta a tu firma electrónica `.p12` / `.pfx` (BCE, Security Data, Uanataca…) | — |
+| `SRI_P12_PASSWORD` | Clave del `.p12` | — |
+
+La clave del certificado se lee de variables de entorno y **nunca pasa por el modelo**. Sin certificado, todo
+funciona menos firmar y emitir. Nunca subas tu `.p12` al repositorio (ya está en `.gitignore`).
 
 `sri_consultar_autorizacion` usa el ambiente que viene dentro de la propia clave de acceso si no se indica otro.
 
 ## Uso como librería
 
 ```ts
-import { construirFactura, validarRuc, SriClient } from "mcp-sri-ecuador";
+import { construirFactura, cargarCertificado, emitirComprobante, SriClient } from "mcp-sri-ecuador";
 
 const { xml, claveAcceso, totales, advertencias } = construirFactura({
   ambiente: "pruebas",
@@ -90,27 +103,35 @@ const { xml, claveAcceso, totales, advertencias } = construirFactura({
   pagos: [{ formaPago: "tarjetaCredito" }],
 });
 
-// ... firmar `xml` con XAdES-BES usando tu certificado .p12 ...
-
-const sri = new SriClient({ ambiente: "pruebas" });
-const recepcion = await sri.enviarComprobante(xmlFirmado);
-const autorizacion = await sri.consultarAutorizacion(claveAcceso);
+const certificado = cargarCertificado("mi-firma.p12", process.env.SRI_P12_PASSWORD!);
+const resultado = await emitirComprobante({
+  xml,
+  claveAcceso,
+  certificado,
+  cliente: new SriClient({ ambiente: "pruebas" }),
+});
+// resultado.estado: "AUTORIZADO" | "NO AUTORIZADO" | "DEVUELTA" | "EN PROCESO"
 ```
 
 ## Flujo de facturación electrónica
 
 ```
-datos ──► sri_generar_factura_xml ──► firma XAdES-BES (.p12) ──► sri_enviar_comprobante ──► sri_consultar_autorizacion
-              (este proyecto)          (pendiente: v0.2)            RECIBIDA / DEVUELTA          AUTORIZADO / NO AUTORIZADO
+                         ┌──────────────────── sri_emitir_factura ────────────────────┐
+datos ──► XML factura 1.1.0 ──► firma XAdES-BES (.p12) ──► recepción SRI ──► autorización SRI
+                                                          RECIBIDA/DEVUELTA   AUTORIZADO/NO AUTORIZADO
 ```
+
+Si un reintento choca con "clave de acceso registrada" (error 43), el flujo consulta la autorización existente
+en vez de fallar.
 
 ## Hoja de ruta
 
 - [x] Clave de acceso, validación de identificaciones, XML de factura 1.1.0, cliente SOAP
-- [ ] **Firma XAdES-BES** con certificado `.p12` (BCE, Security Data, etc.)
+- [x] **Firma XAdES-BES** con certificado `.p12`
+- [x] Herramienta `sri_emitir_factura` (generar → firmar → enviar → autorizar en un solo paso)
+- [ ] Prueba documentada con un certificado real en el ambiente de pruebas del SRI
 - [ ] Validación contra los XSD oficiales
 - [ ] Nota de crédito, nota de débito, comprobante de retención, guía de remisión, liquidación de compra
-- [ ] Herramienta `sri_emitir_factura` (generar → firmar → enviar → autorizar en un solo paso)
 - [ ] RIDE en PDF
 - [ ] Publicación en npm (`npx mcp-sri-ecuador`)
 
@@ -123,7 +144,14 @@ npm run typecheck  # TypeScript estricto
 npm run dev        # servidor desde src/ con tsx
 ```
 
-Los cálculos se verifican contra el ejemplo de clave de acceso de la ficha técnica del SRI.
+Los cálculos se verifican contra el ejemplo de clave de acceso de la ficha técnica del SRI. La firma se valida
+en los tests con `xml-crypto` y, en CI, con un verificador independiente en Python (C14N de libxml2 +
+`cryptography`) que además comprueba que cualquier alteración del comprobante invalida la firma:
+
+```bash
+npx tsx scripts/firmar-ejemplo.ts firmado.xml cert.pem
+python scripts/verificar_firma.py firmado.xml cert.pem   # requiere: pip install lxml cryptography
+```
 
 ## Aviso
 
