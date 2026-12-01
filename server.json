@@ -1,0 +1,52 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.RafaGallardo7/mcp-sri-ecuador",
+  "title": "SRI Ecuador — Facturación electrónica",
+  "description": "Facturación electrónica del SRI (Ecuador): XML de factura, firma XAdES-BES, envío y autorización.",
+  "websiteUrl": "https://github.com/RafaGallardo7/mcp-sri-ecuador#readme",
+  "repository": {
+    "url": "https://github.com/RafaGallardo7/mcp-sri-ecuador",
+    "source": "github"
+  },
+  "version": "0.4.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "mcp-sri-ecuador",
+      "version": "0.4.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SRI_AMBIENTE",
+          "description": "Ambiente del SRI: pruebas o produccion.",
+          "default": "pruebas",
+          "choices": ["pruebas", "produccion"],
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SRI_P12_PATH",
+          "description": "Ruta a la firma electrónica .p12/.pfx. Solo se necesita para firmar y emitir.",
+          "format": "filepath",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SRI_P12_PASSWORD",
+          "description": "Clave de la firma electrónica .p12. Nunca pasa por el modelo.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.oneprotech.com/sri/mcp"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 # mcp-sri-ecuador
 
 [![CI](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml/badge.svg)](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/mcp-sri-ecuador?logo=npm)](https://www.npmjs.com/package/mcp-sri-ecuador)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![MCP remoto](https://img.shields.io/badge/MCP%20remoto-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://mcp.oneprotech.com/sri)
 
@@ -71,16 +72,9 @@ Para desplegar tu propia copia: `npx wrangler login` y `npm run deploy`.
 
 ## Instalación
 
-Requiere Node.js 20 o superior.
+Requiere Node.js 20 o superior. No hace falta clonar nada: `npx` descarga y ejecuta la última versión.
 
-```bash
-git clone https://github.com/RafaGallardo7/mcp-sri-ecuador.git
-cd mcp-sri-ecuador
-npm install
-npm run build
-```
-
-### Claude Desktop / Claude Code
+### Claude Desktop
 
 Agrega el servidor a tu configuración de MCP (`claude_desktop_config.json`):
 
@@ -88,8 +82,8 @@ Agrega el servidor a tu configuración de MCP (`claude_desktop_config.json`):
 {
   "mcpServers": {
     "sri-ecuador": {
-      "command": "node",
-      "args": ["C:/ruta/a/mcp-sri-ecuador/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "mcp-sri-ecuador"],
       "env": {
         "SRI_AMBIENTE": "pruebas",
         "SRI_P12_PATH": "C:/ruta/segura/mi-firma.p12",
@@ -100,10 +94,24 @@ Agrega el servidor a tu configuración de MCP (`claude_desktop_config.json`):
 }
 ```
 
-En Claude Code:
+### Claude Code
 
 ```bash
-claude mcp add sri-ecuador -e SRI_AMBIENTE=pruebas -e SRI_P12_PATH=/ruta/mi-firma.p12 -e SRI_P12_PASSWORD=... -- node /ruta/a/mcp-sri-ecuador/dist/index.js
+claude mcp add sri-ecuador -e SRI_AMBIENTE=pruebas -e SRI_P12_PATH=/ruta/mi-firma.p12 -e SRI_P12_PASSWORD=... -- npx -y mcp-sri-ecuador
+```
+
+### Cursor, VS Code y otros clientes
+
+Usa el comando `npx -y mcp-sri-ecuador` con las mismas variables de entorno. Si no vas a firmar ni emitir,
+puedes omitir las variables del certificado.
+
+### Desde el código fuente
+
+```bash
+git clone https://github.com/RafaGallardo7/mcp-sri-ecuador.git
+cd mcp-sri-ecuador
+npm install
+npm run build   # luego usa "node /ruta/a/mcp-sri-ecuador/dist/index.js" como comando
 ```
 
 Para explorar las herramientas de forma visual: `npm run inspect` (MCP Inspector).
@@ -168,7 +176,7 @@ en vez de fallar.
 - [ ] Validación contra los XSD oficiales
 - [ ] Nota de crédito, nota de débito, comprobante de retención, guía de remisión, liquidación de compra
 - [ ] RIDE en PDF
-- [ ] Publicación en npm (`npx mcp-sri-ecuador`)
+- [x] Publicación en npm (`npx mcp-sri-ecuador`) y en el [MCP Registry](https://registry.modelcontextprotocol.io)
 
 ## Desarrollo
 
