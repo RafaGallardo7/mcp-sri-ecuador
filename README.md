@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml/badge.svg)](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![MCP remoto](https://img.shields.io/badge/MCP%20remoto-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://mcp-sri-ecuador.oneprotech7.workers.dev)
+[![MCP remoto](https://img.shields.io/badge/MCP%20remoto-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://mcp.oneprotech.com/sri)
 
 Servidor **MCP (Model Context Protocol)** para la **facturación electrónica del SRI de Ecuador**.
 Permite que Claude, Cursor, Copilot o cualquier cliente MCP **emita facturas electrónicas de punta a punta**:
@@ -41,13 +41,15 @@ Las herramientas que no necesitan certificado también están desplegadas en **C
 MCP remoto (Streamable HTTP):
 
 ```
-https://mcp-sri-ecuador.oneprotech7.workers.dev/mcp
+https://mcp.oneprotech.com/sri/mcp
 ```
+
+(También disponible en `https://mcp-sri-ecuador.oneprotech7.workers.dev/mcp`.)
 
 En Claude: *Settings → Connectors → Add custom connector* y pega la URL. En clientes que solo hablan stdio:
 
 ```json
-{ "mcpServers": { "sri-ecuador": { "command": "npx", "args": ["mcp-remote", "https://mcp-sri-ecuador.oneprotech7.workers.dev/mcp"] } } }
+{ "mcpServers": { "sri-ecuador": { "command": "npx", "args": ["mcp-remote", "https://mcp.oneprotech.com/sri/mcp"] } } }
 ```
 
 Incluye `sri_generar_clave_acceso`, `sri_validar_clave_acceso`, `sri_validar_identificacion`,
