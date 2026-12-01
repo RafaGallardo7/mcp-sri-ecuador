@@ -1,6 +1,7 @@
 {
   "name": "mcp-sri-ecuador",
-  "version": "0.4.0",
+  "mcpName": "io.github.RafaGallardo7/mcp-sri-ecuador",
+  "version": "0.4.1",
   "description": "Servidor MCP para facturación electrónica del SRI (Ecuador): XML de factura, firma XAdES-BES, envío y autorización.",
   "type": "module",
   "license": "MIT",
@@ -38,7 +39,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=20"
@@ -53,7 +55,8 @@
     "typecheck": "tsc --noEmit",
     "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
     "worker:dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -70,5 +73,9 @@
     "typescript": "~5.9.0",
     "vitest": "^5.1.0",
     "wrangler": "^4.170.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

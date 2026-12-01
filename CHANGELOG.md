@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1] - 2026-12-01
+
+### Añadido
+- Publicación en **npm**: se instala con `npx -y mcp-sri-ecuador`, sin clonar el repositorio.
+- `server.json` y `mcpName` para el **MCP Registry** oficial (`io.github.RafaGallardo7/mcp-sri-ecuador`),
+  con el paquete npm (stdio) y el servidor remoto (`https://mcp.oneprotech.com/sri/mcp`).
+- Workflow `release.yml`: al subir un tag `v*` prueba, compila y publica en npm (con provenance) y en el MCP Registry.
+- Test que verifica que la versión coincida en `package.json`, `server.json` y el servidor.
+
 ## [0.4.0] - 2026-12-01
 
 ### Seguridad (servidor público)

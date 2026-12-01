@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FORMAS_PAGO, TARIFAS_IVA, TIPOS_IDENTIFICACION, type Ambiente } from "../core/catalogos.js";
 import type { SriClient } from "../core/sriClient.js";
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.4.1";
 
 export type ClienteSri = Pick<SriClient, "enviarComprobante" | "consultarAutorizacion">;
 
