@@ -1,0 +1,65 @@
+{
+  "name": "mcp-sri-ecuador",
+  "version": "0.1.0",
+  "description": "Servidor MCP para facturación electrónica del SRI (Ecuador): clave de acceso, validación de RUC/cédula, XML de factura y consulta de autorización.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Rafael Gallardo <https://github.com/RafaGallardo7>",
+  "homepage": "https://github.com/RafaGallardo7/mcp-sri-ecuador#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RafaGallardo7/mcp-sri-ecuador.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RafaGallardo7/mcp-sri-ecuador/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "sri",
+    "ecuador",
+    "facturacion-electronica",
+    "factura",
+    "claude"
+  ],
+  "bin": {
+    "mcp-sri-ecuador": "dist/index.js"
+  },
+  "main": "dist/lib.js",
+  "types": "dist/lib.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/lib.d.ts",
+      "import": "./dist/lib.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^5.1.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9.0",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,0 +1,7 @@
+// API pública para usar el núcleo como librería, sin MCP.
+export * from "./core/catalogos.js";
+export * from "./core/claveAcceso.js";
+export * from "./core/identificacion.js";
+export * from "./core/factura.js";
+export * from "./core/sriClient.js";
+export { crearServidor, type OpcionesServidor } from "./server.js";

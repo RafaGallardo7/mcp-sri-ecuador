@@ -1,0 +1,136 @@
+# mcp-sri-ecuador
+
+[![CI](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml/badge.svg)](https://github.com/RafaGallardo7/mcp-sri-ecuador/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+Servidor **MCP (Model Context Protocol)** para la **facturación electrónica del SRI de Ecuador**.
+Permite que Claude, Cursor, Copilot o cualquier cliente MCP genere claves de acceso, valide RUC/cédulas,
+arme el XML de una factura con el IVA calculado y consulte su autorización en el SRI. También puedes usarlo
+como **librería TypeScript** sin MCP.
+
+> 🇬🇧 *MCP server for Ecuador's SRI e-invoicing: access keys (módulo 11), RUC/ID validation,
+> invoice XML v1.1.0 and SRI SOAP web services.*
+
+## ¿Qué puede hacer?
+
+| Herramienta MCP | Qué hace | Red |
+|---|---|---|
+| `sri_generar_clave_acceso` | Clave de acceso de 49 dígitos con dígito verificador módulo 11 | No |
+| `sri_validar_clave_acceso` | Verifica y desglosa una clave de acceso | No |
+| `sri_validar_identificacion` | Valida cédula / RUC (persona natural, sociedad privada, entidad pública) | No |
+| `sri_generar_factura_xml` | XML de factura **v1.1.0** con subtotales, descuentos, IVA por tarifa, pagos e info adicional | No |
+| `sri_enviar_comprobante` | Envía un XML **ya firmado** al web service de recepción | Sí |
+| `sri_consultar_autorizacion` | Consulta el estado de autorización por clave de acceso | Sí |
+
+Ejemplo de conversación con Claude:
+
+> *"Genera una factura de prueba de OneProTech para consumidor final: 2 horas de consultoría a $50 + IVA 15 %,
+> pago con tarjeta de crédito."*
+
+Claude llama a `sri_generar_factura_xml` y devuelve el XML, la clave de acceso y los totales
+(`totalSinImpuestos: 100`, `IVA 15 %: 15`, `importeTotal: 115`).
+
+## Instalación
+
+Requiere Node.js 20 o superior.
+
+```bash
+git clone https://github.com/RafaGallardo7/mcp-sri-ecuador.git
+cd mcp-sri-ecuador
+npm install
+npm run build
+```
+
+### Claude Desktop / Claude Code
+
+Agrega el servidor a tu configuración de MCP (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "sri-ecuador": {
+      "command": "node",
+      "args": ["C:/ruta/a/mcp-sri-ecuador/dist/index.js"],
+      "env": { "SRI_AMBIENTE": "pruebas" }
+    }
+  }
+}
+```
+
+En Claude Code:
+
+```bash
+claude mcp add sri-ecuador -e SRI_AMBIENTE=pruebas -- node /ruta/a/mcp-sri-ecuador/dist/index.js
+```
+
+Para explorar las herramientas de forma visual: `npm run inspect` (MCP Inspector).
+
+### Variables de entorno
+
+| Variable | Valores | Por defecto |
+|---|---|---|
+| `SRI_AMBIENTE` | `pruebas` \| `produccion` | `pruebas` |
+
+`sri_consultar_autorizacion` usa el ambiente que viene dentro de la propia clave de acceso si no se indica otro.
+
+## Uso como librería
+
+```ts
+import { construirFactura, validarRuc, SriClient } from "mcp-sri-ecuador";
+
+const { xml, claveAcceso, totales, advertencias } = construirFactura({
+  ambiente: "pruebas",
+  fechaEmision: "2026-11-30",
+  establecimiento: "001",
+  puntoEmision: "001",
+  secuencial: 1,
+  emisor: { ruc: "1792146739001", razonSocial: "MI EMPRESA S.A.", dirMatriz: "Cuenca" },
+  comprador: { tipoIdentificacion: "consumidorFinal", identificacion: "9999999999999", razonSocial: "CONSUMIDOR FINAL" },
+  items: [{ codigoPrincipal: "SERV-01", descripcion: "Consultoría", cantidad: 2, precioUnitario: 50, tarifaIva: "15" }],
+  pagos: [{ formaPago: "tarjetaCredito" }],
+});
+
+// ... firmar `xml` con XAdES-BES usando tu certificado .p12 ...
+
+const sri = new SriClient({ ambiente: "pruebas" });
+const recepcion = await sri.enviarComprobante(xmlFirmado);
+const autorizacion = await sri.consultarAutorizacion(claveAcceso);
+```
+
+## Flujo de facturación electrónica
+
+```
+datos ──► sri_generar_factura_xml ──► firma XAdES-BES (.p12) ──► sri_enviar_comprobante ──► sri_consultar_autorizacion
+              (este proyecto)          (pendiente: v0.2)            RECIBIDA / DEVUELTA          AUTORIZADO / NO AUTORIZADO
+```
+
+## Hoja de ruta
+
+- [x] Clave de acceso, validación de identificaciones, XML de factura 1.1.0, cliente SOAP
+- [ ] **Firma XAdES-BES** con certificado `.p12` (BCE, Security Data, etc.)
+- [ ] Validación contra los XSD oficiales
+- [ ] Nota de crédito, nota de débito, comprobante de retención, guía de remisión, liquidación de compra
+- [ ] Herramienta `sri_emitir_factura` (generar → firmar → enviar → autorizar en un solo paso)
+- [ ] RIDE en PDF
+- [ ] Publicación en npm (`npx mcp-sri-ecuador`)
+
+## Desarrollo
+
+```bash
+npm test           # Vitest (unitarios + servidor MCP end-to-end en memoria)
+npm run coverage   # cobertura
+npm run typecheck  # TypeScript estricto
+npm run dev        # servidor desde src/ con tsx
+```
+
+Los cálculos se verifican contra el ejemplo de clave de acceso de la ficha técnica del SRI.
+
+## Aviso
+
+Proyecto comunitario, **no oficial** y sin relación con el Servicio de Rentas Internas. Prueba siempre en el
+ambiente de pruebas antes de emitir en producción y revisa la ficha técnica vigente del SRI. Algunos RUC de
+sociedades emitidos por el SRI no cumplen el módulo 11; si uno real falla la validación, confírmalo en el portal del SRI.
+
+## Licencia
+
+[MIT](LICENSE) © Rafael Gallardo · [oneprotech.com](https://oneprotech.com)

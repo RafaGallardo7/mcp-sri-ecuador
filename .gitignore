@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+# Certificados de firma electrónica: NUNCA al repo
+*.p12
+*.pfx
+.DS_Store
