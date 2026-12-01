@@ -34,6 +34,27 @@ Claude llama a `sri_emitir_factura` y devuelve el estado (`AUTORIZADO`), el núm
 (`totalSinImpuestos: 100`, `IVA 15 %: 15`, `importeTotal: 115`) y el XML firmado para que lo archives.
 Las herramientas que emiten están marcadas como destructivas, así que el cliente MCP te pide confirmación antes de enviar.
 
+## Servidor público (sin instalar nada)
+
+Las herramientas que no necesitan certificado también están desplegadas en **Cloudflare Workers** como servidor
+MCP remoto (Streamable HTTP):
+
+```
+https://mcp-sri-ecuador.<subdominio>.workers.dev/mcp
+```
+
+En Claude: *Settings → Connectors → Add custom connector* y pega la URL. En clientes que solo hablan stdio:
+
+```json
+{ "mcpServers": { "sri-ecuador": { "command": "npx", "args": ["mcp-remote", "https://.../mcp"] } } }
+```
+
+Incluye `sri_generar_clave_acceso`, `sri_validar_clave_acceso`, `sri_validar_identificacion`,
+`sri_generar_factura_xml` y `sri_consultar_autorizacion`. **Firmar y emitir solo se hace en la instalación local,
+con tu propio certificado**: el servidor público nunca recibe ni guarda firmas electrónicas.
+
+Para desplegar tu propia copia: `npx wrangler login` y `npm run deploy`.
+
 ## Instalación
 
 Requiere Node.js 20 o superior.
@@ -142,6 +163,7 @@ npm test           # Vitest (unitarios + servidor MCP end-to-end en memoria)
 npm run coverage   # cobertura
 npm run typecheck  # TypeScript estricto
 npm run dev        # servidor desde src/ con tsx
+npm run worker:dev # servidor público local en http://localhost:8787/mcp (runtime de Cloudflare)
 ```
 
 Los cálculos se verifican contra el ejemplo de clave de acceso de la ficha técnica del SRI. La firma se valida

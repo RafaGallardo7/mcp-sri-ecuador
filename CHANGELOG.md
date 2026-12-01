@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2026-12-01
+
+### Añadido
+- Servidor público en **Cloudflare Workers** (`src/worker.ts`) por Streamable HTTP, sin estado, con CORS.
+  Solo expone las herramientas que no requieren certificado; el código de firma no se incluye en el bundle.
+- `crearServidorPublico` / `registrarHerramientasPublicas` para reutilizar las herramientas públicas.
+- `wrangler.jsonc`, scripts `worker:dev` y `deploy`, y workflow de despliegue continuo (opcional, con secrets).
+
 ## [0.2.0] - 2026-12-01
 
 ### Añadido
