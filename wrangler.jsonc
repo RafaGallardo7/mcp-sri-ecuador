@@ -8,6 +8,12 @@
   "vars": {
     "SRI_AMBIENTE": "pruebas"
   },
+  // Entorno de preview que Cloudflare crea para cada rama y PR.
+  "previews": {
+    "vars": {
+      "SRI_AMBIENTE": "pruebas"
+    }
+  },
   "observability": {
     "enabled": true
   }

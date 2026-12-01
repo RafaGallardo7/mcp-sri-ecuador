@@ -108,7 +108,10 @@ export class SriClient {
   private readonly timeoutMs: number;
 
   constructor(private readonly opciones: OpcionesCliente) {
-    this.fetchFn = opciones.fetch ?? fetch;
+    // Se envuelve en una función: en Cloudflare Workers, llamar a fetch como método de otro
+    // objeto (this.fetchFn(...)) lanza "Illegal invocation".
+    const f = opciones.fetch ?? globalThis.fetch;
+    this.fetchFn = (input, init) => f(input, init);
     this.timeoutMs = opciones.timeoutMs ?? 30_000;
   }
 
