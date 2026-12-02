@@ -32,6 +32,7 @@ describe("worker (Streamable HTTP)", () => {
       "sri_consultar_autorizacion",
       "sri_generar_clave_acceso",
       "sri_generar_factura_xml",
+      "sri_generar_ride",
       "sri_validar_clave_acceso",
       "sri_validar_identificacion",
     ]);
@@ -53,7 +54,7 @@ describe("worker (Streamable HTTP)", () => {
     const req = rpc("tools/list");
     const r = await worker.fetch(new Request("https://mcp.oneprotech.com/sri/mcp", req), env);
     const { result } = (await r.json()) as { result: { tools: unknown[] } };
-    expect(result.tools).toHaveLength(5);
+    expect(result.tools).toHaveLength(6);
 
     const otro = await worker.fetch(new Request("https://mcp.oneprotech.com/sri/otra"), env);
     expect(otro.status).toBe(404);
