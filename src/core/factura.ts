@@ -2,7 +2,6 @@ import {
   AMBIENTES,
   CODIGOS_IMPUESTO,
   FORMAS_PAGO,
-  IDENTIFICACION_CONSUMIDOR_FINAL,
   TARIFAS_IVA,
   TIPOS_COMPROBANTE,
   TIPOS_IDENTIFICACION,
@@ -13,8 +12,8 @@ import {
   type TipoIdentificacion,
 } from "./catalogos.js";
 import { formatearFechaXml, generarClaveAcceso } from "./claveAcceso.js";
-import { validarIdentificacion, validarRuc } from "./identificacion.js";
-import { hoja, nodo, serializarXml, type NodoXml } from "./xml.js";
+import { validarIdentificacionPorTipo, validarRuc } from "./identificacion.js";
+import { hoja, limpiarTexto, nodo, serializarXml, type NodoXml } from "./xml.js";
 
 export interface Emisor {
   ruc: string;
@@ -177,7 +176,7 @@ export function nodoInfoTributaria(ambiente: Ambiente, emisor: Emisor, claveAcce
     hoja("tipoEmision", TIPO_EMISION_NORMAL),
     hoja("razonSocial", emisor.razonSocial),
     hoja("nombreComercial", emisor.nombreComercial),
-    hoja("ruc", emisor.ruc),
+    hoja("ruc", emisor.ruc.trim()),
     hoja("claveAcceso", claveAcceso),
     hoja("codDoc", codDoc),
     hoja("estab", claveAcceso.slice(24, 27)),
@@ -187,6 +186,16 @@ export function nodoInfoTributaria(ambiente: Ambiente, emisor: Emisor, claveAcce
     hoja("agenteRetencion", emisor.agenteRetencion),
     hoja("contribuyenteRimpe", emisor.contribuyenteRimpe),
   ]);
+}
+
+/** Monto máximo de una factura a consumidor final (Decreto 586, noviembre de 2022). */
+export const LIMITE_CONSUMIDOR_FINAL = 50;
+/** Para contribuyentes RIMPE Negocio Popular el límite es mayor. */
+export const LIMITE_CONSUMIDOR_FINAL_NEGOCIO_POPULAR = 200;
+
+/** Falla si un texto obligatorio queda vacío después de limpiarlo. */
+export function exigirTexto(valor: string | undefined, campo: string): void {
+  if (!valor || limpiarTexto(valor) === "") throw new Error(`${campo}: no puede estar vacío`);
 }
 
 export const siNo = (v: boolean | undefined) => (v === undefined ? undefined : v ? "SI" : "NO");
@@ -208,16 +217,13 @@ export function construirFactura(datos: DatosFactura): ResultadoFactura {
 
   const rucEmisor = validarRuc(datos.emisor.ruc);
   if (!rucEmisor.valido) advertencias.push(`RUC del emisor: ${rucEmisor.mensaje}`);
+  exigirTexto(datos.emisor.razonSocial, "Razón social del emisor");
+  exigirTexto(datos.emisor.dirMatriz, "Dirección matriz del emisor");
 
   const { comprador } = datos;
-  if (comprador.tipoIdentificacion === "consumidorFinal") {
-    if (comprador.identificacion !== IDENTIFICACION_CONSUMIDOR_FINAL) {
-      throw new Error(`Para consumidor final la identificación debe ser ${IDENTIFICACION_CONSUMIDOR_FINAL}`);
-    }
-  } else if (comprador.tipoIdentificacion === "ruc" || comprador.tipoIdentificacion === "cedula") {
-    const v = validarIdentificacion(comprador.identificacion);
-    if (!v.valido) advertencias.push(`Identificación del comprador: ${v.mensaje}`);
-  }
+  const avisoId = validarIdentificacionPorTipo(comprador.tipoIdentificacion, comprador.identificacion, "Comprador");
+  if (avisoId) advertencias.push(avisoId);
+  exigirTexto(comprador.razonSocial, "Razón social del comprador");
 
   const calculo = calcularItems(datos.items);
   const detalles: NodoXml[] = calculo.lineas.map(({ item, descuento, base, tarifa, valorIva }) =>
@@ -235,6 +241,17 @@ export function construirFactura(datos: DatosFactura): ResultadoFactura {
   const { impuestos, totalSinImpuestos, totalDescuento, totalIva } = calculo;
   const propina = redondear2(datos.propina ?? 0);
   const importeTotal = redondear2(totalSinImpuestos + totalIva + propina);
+
+  if (comprador.tipoIdentificacion === "consumidorFinal") {
+    const negocioPopular = /NEGOCIO POPULAR/i.test(datos.emisor.contribuyenteRimpe ?? "");
+    const limite = negocioPopular ? LIMITE_CONSUMIDOR_FINAL_NEGOCIO_POPULAR : LIMITE_CONSUMIDOR_FINAL;
+    if (importeTotal > limite) {
+      advertencias.push(
+        `Factura a consumidor final por ${dec2(importeTotal)}: desde noviembre de 2022 el límite es USD ${limite}` +
+          `${negocioPopular ? " para RIMPE Negocio Popular" : ""}. Identifica al comprador (cédula, RUC o pasaporte).`,
+      );
+    }
+  }
 
   // Pagos
   const pagos = datos.pagos && datos.pagos.length > 0 ? datos.pagos : [{ formaPago: "sinSistemaFinanciero" as const }];

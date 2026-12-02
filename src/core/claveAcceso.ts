@@ -76,13 +76,26 @@ export function formatearFechaXml(fecha: Date | string): string {
   return `${dia}/${mes}/${anio}`;
 }
 
+/** Comprueba que día/mes/año formen una fecha real (p. ej. rechaza 31/02) dentro de 2000-2099. */
+function fechaReal(dia: string, mes: string, anio: string, original: string) {
+  const d = Number(dia);
+  const m = Number(mes);
+  const a = Number(anio);
+  const diasDelMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  if (m < 1 || m > 12 || d < 1 || d > diasDelMes) throw new Error(`Fecha inexistente: "${original}"`);
+  // El XSD del SRI solo admite años 20xx en las fechas de los comprobantes.
+  if (a < 2000 || a > 2099) throw new Error(`Año fuera de rango (2000-2099): "${original}"`);
+  return { dia, mes, anio };
+}
+
 function partesFecha(fecha: Date | string): { dia: string; mes: string; anio: string } {
   if (typeof fecha === "string") {
+    const texto = fecha.trim();
     // Acepta "aaaa-mm-dd" y "dd/mm/aaaa" sin pasar por zonas horarias.
-    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
-    if (iso) return { anio: iso[1]!, mes: iso[2]!, dia: iso[3]! };
-    const ec = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fecha);
-    if (ec) return { dia: ec[1]!, mes: ec[2]!, anio: ec[3]! };
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto);
+    if (iso) return fechaReal(iso[3]!, iso[2]!, iso[1]!, fecha);
+    const ec = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto);
+    if (ec) return fechaReal(ec[1]!, ec[2]!, ec[3]!, fecha);
     throw new Error(`Fecha no reconocida: "${fecha}". Usa aaaa-mm-dd o dd/mm/aaaa`);
   }
   if (Number.isNaN(fecha.getTime())) throw new Error("Fecha inválida");

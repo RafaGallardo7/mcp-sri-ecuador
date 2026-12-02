@@ -20,6 +20,9 @@ export interface Env {
 /** Tamaño máximo del cuerpo de una solicitud MCP (una factura grande ocupa ~20 KB). */
 export const MAX_CUERPO_BYTES = 64 * 1024;
 
+/** Máximo de mensajes JSON-RPC en un lote. MCP ya no usa lotes; se admiten pocos por compatibilidad. */
+export const MAX_MENSAJES_LOTE = 10;
+
 /** Herramientas que generan tráfico hacia los servidores del SRI. */
 const HERRAMIENTAS_SRI = new Set(["sri_consultar_autorizacion"]);
 
@@ -127,19 +130,37 @@ export function portada(request: Request, origen: string): Response {
   });
 }
 
-/** Indica si el cuerpo JSON-RPC (objeto o lote) llama a alguna herramienta que consulta al SRI. */
-export function llamaAlSri(cuerpo: unknown): boolean {
-  const mensajes = Array.isArray(cuerpo) ? cuerpo : [cuerpo];
-  return mensajes.some((m) => {
-    if (!m || typeof m !== "object") return false;
-    const { method, params } = m as { method?: unknown; params?: { name?: unknown } };
-    return method === "tools/call" && typeof params?.name === "string" && HERRAMIENTAS_SRI.has(params.name);
-  });
+const esLlamadaAlSri = (m: unknown): boolean => {
+  if (!m || typeof m !== "object") return false;
+  const { method, params } = m as { method?: unknown; params?: { name?: unknown } };
+  return method === "tools/call" && typeof params?.name === "string" && HERRAMIENTAS_SRI.has(params.name);
+};
+
+/** Cantidad de mensajes del cuerpo JSON-RPC (1 si no es un lote). */
+export function contarMensajes(cuerpo: unknown): number {
+  return Array.isArray(cuerpo) ? cuerpo.length : 1;
 }
 
-export async function excedeLimite(limitador: LimitadorTasa | undefined, clave: string): Promise<boolean> {
+/** Cuántas llamadas del cuerpo JSON-RPC (objeto o lote) consultan al SRI. */
+export function contarLlamadasAlSri(cuerpo: unknown): number {
+  return (Array.isArray(cuerpo) ? cuerpo : [cuerpo]).filter(esLlamadaAlSri).length;
+}
+
+/** Indica si el cuerpo JSON-RPC (objeto o lote) llama a alguna herramienta que consulta al SRI. */
+export function llamaAlSri(cuerpo: unknown): boolean {
+  return contarLlamadasAlSri(cuerpo) > 0;
+}
+
+/**
+ * Consume `veces` unidades del límite (una por mensaje): así un lote no puede esquivar el límite por IP.
+ * Devuelve true si alguna excede el límite.
+ */
+export async function excedeLimite(limitador: LimitadorTasa | undefined, clave: string, veces = 1): Promise<boolean> {
   if (!limitador) return false;
-  const { success } = await limitador.limit({ key: clave });
-  return !success;
+  for (let i = 0; i < veces; i++) {
+    const { success } = await limitador.limit({ key: clave });
+    if (!success) return true;
+  }
+  return false;
 }
 

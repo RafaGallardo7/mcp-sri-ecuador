@@ -10,8 +10,8 @@ import {
   type TipoIdentificacion,
 } from "./catalogos.js";
 import { formatearFechaXml, generarClaveAcceso } from "./claveAcceso.js";
-import { dec2, nodoInfoAdicional, nodoInfoTributaria, redondear2, siNo, type Emisor } from "./factura.js";
-import { validarIdentificacion, validarRuc } from "./identificacion.js";
+import { dec2, exigirTexto, nodoInfoAdicional, nodoInfoTributaria, redondear2, siNo, type Emisor } from "./factura.js";
+import { validarIdentificacionPorTipo, validarRuc } from "./identificacion.js";
 import { normalizarNumeroComprobante } from "./notaCredito.js";
 import { hoja, nodo, serializarXml } from "./xml.js";
 
@@ -114,10 +114,11 @@ export function construirRetencion(datos: DatosRetencion): ResultadoRetencion {
   if ((sujeto.tipoIdentificacion as string) === "consumidorFinal") {
     throw new Error("El sujeto retenido debe estar identificado (RUC, cédula, pasaporte o identificación del exterior)");
   }
-  if (sujeto.tipoIdentificacion === "ruc" || sujeto.tipoIdentificacion === "cedula") {
-    const v = validarIdentificacion(sujeto.identificacion);
-    if (!v.valido) advertencias.push(`Identificación del sujeto retenido: ${v.mensaje}`);
-  }
+  const avisoId = validarIdentificacionPorTipo(sujeto.tipoIdentificacion, sujeto.identificacion, "Sujeto retenido");
+  if (avisoId) advertencias.push(avisoId);
+  exigirTexto(sujeto.razonSocial, "Razón social del sujeto retenido");
+  exigirTexto(datos.emisor.razonSocial, "Razón social del agente de retención");
+  exigirTexto(datos.emisor.dirMatriz, "Dirección matriz del agente de retención");
   if (sujeto.tipoIdentificacion === "exterior" && !sujeto.tipoSujeto) {
     throw new Error("Para identificación del exterior indica tipoSujeto: personaNatural o sociedad");
   }
@@ -134,7 +135,11 @@ export function construirRetencion(datos: DatosRetencion): ResultadoRetencion {
     const etiqueta = `Documento ${d + 1}`;
     if (doc.impuestos.length === 0) throw new Error(`${etiqueta}: indica las bases por tarifa de IVA del comprobante`);
     if (doc.retenciones.length === 0) throw new Error(`${etiqueta}: indica al menos una retención`);
-    if (doc.numeroAutorizacion && !/^\d{10,49}$/.test(doc.numeroAutorizacion)) {
+    const codSustento = (doc.codSustento ?? "01").trim();
+    if (!/^\d{2}$/.test(codSustento)) {
+      throw new Error(`${etiqueta}: el código de sustento tributario tiene 2 dígitos (p. ej. "01"), llegó "${doc.codSustento}"`);
+    }
+    if (doc.numeroAutorizacion && !/^\d{10,49}$/.test(doc.numeroAutorizacion.trim())) {
       throw new Error(`${etiqueta}: el número de autorización debe tener de 10 a 49 dígitos`);
     }
 
@@ -191,7 +196,7 @@ export function construirRetencion(datos: DatosRetencion): ResultadoRetencion {
     }
 
     return nodo("docSustento", [
-      hoja("codSustento", doc.codSustento ?? "01"),
+      hoja("codSustento", codSustento),
       hoja("codDocSustento", TIPOS_COMPROBANTE[doc.tipo ?? "factura"]),
       hoja("numDocSustento", normalizarNumeroComprobante(doc.numero).replace(/-/g, "")),
       hoja("fechaEmisionDocSustento", formatearFechaXml(doc.fechaEmision)),

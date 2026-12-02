@@ -110,3 +110,38 @@ export function validarIdentificacion(identificacion: string): ResultadoValidaci
   if (id.length === 13) return validarRuc(id);
   return { valido: false, tipoDocumento: "desconocido", mensaje: "Debe tener 10 (cédula) o 13 (RUC) dígitos" };
 }
+
+/**
+ * Valida una identificación según el tipo declarado en el comprobante.
+ * - Si el largo o el formato no corresponden al tipo, lanza un error: el SRI lo rechazaría siempre.
+ * - Si solo falla el dígito verificador, devuelve una advertencia (existen RUC reales que no cumplen módulo 11).
+ */
+export function validarIdentificacionPorTipo(
+  tipo: "ruc" | "cedula" | "pasaporte" | "consumidorFinal" | "exterior",
+  identificacion: string,
+  campo: string,
+): string | undefined {
+  const id = identificacion.trim();
+  if (id.length === 0) throw new Error(`${campo}: la identificación está vacía`);
+  switch (tipo) {
+    case "ruc": {
+      if (!/^\d{13}$/.test(id)) throw new Error(`${campo}: un RUC tiene 13 dígitos ("${id}" no lo es). ¿Es una cédula?`);
+      const v = validarRuc(id);
+      return v.valido ? undefined : `${campo}: ${v.mensaje}`;
+    }
+    case "cedula": {
+      if (!/^\d{10}$/.test(id)) throw new Error(`${campo}: una cédula tiene 10 dígitos ("${id}" no lo es). ¿Es un RUC?`);
+      const v = validarCedula(id);
+      return v.valido ? undefined : `${campo}: ${v.mensaje}`;
+    }
+    case "consumidorFinal":
+      if (id !== IDENTIFICACION_CONSUMIDOR_FINAL) {
+        throw new Error(`${campo}: para consumidor final la identificación debe ser ${IDENTIFICACION_CONSUMIDOR_FINAL}`);
+      }
+      return undefined;
+    default:
+      // Pasaporte e identificación del exterior: formato libre (hasta 20 caracteres según el XSD).
+      if (id.length > 20) throw new Error(`${campo}: admite hasta 20 caracteres`);
+      return undefined;
+  }
+}
