@@ -93,7 +93,11 @@ class Lienzo {
     return false;
   }
 
+  /** Veces que se intentó dibujar fuera del área imprimible (no debería ocurrir nunca). */
+  desbordes = 0;
+
   texto(t: string, x: number, yTop: number, size = 8, bold = false, color = NEGRO) {
+    if (yTop + size > ALTO - MARGEN + 0.5) this.desbordes++;
     this.page.drawText(textoSeguro(t), {
       x,
       y: ALTO - yTop - size,
@@ -140,6 +144,7 @@ class Lienzo {
   }
 
   caja(x: number, yTop: number, w: number, h: number, relleno = false) {
+    if (yTop + h > ALTO - MARGEN + 0.5) this.desbordes++;
     this.page.drawRectangle({
       x,
       y: ALTO - yTop - h,
@@ -223,6 +228,8 @@ export async function dibujarRide(c: ComprobanteLeido, opciones: OpcionesRide = 
   if (c.tipo === "factura") cuerpoFactura(L, c);
   else if (c.tipo === "notaCredito") cuerpoNotaCredito(L, c);
   else cuerpoRetencion(L, c);
+
+  if (L.desbordes > 0) advertencias.push(`Parte del contenido quedó fuera del área imprimible (${L.desbordes} elementos).`);
 
   // Pie de página en todas las hojas
   const paginas = doc.getPages();
@@ -471,8 +478,8 @@ function filasSubtotales(subtotales: SubtotalTarifa[], totalSinImpuestos: number
 }
 
 /**
- * Bloque inferior: totales a la derecha; información adicional y, opcionalmente, otra tabla
- * (formas de pago) a la izquierda.
+ * Bloque inferior: totales a la derecha; información adicional y, opcionalmente, formas de pago
+ * a la izquierda. La columna izquierda se dibuja fila por fila y continúa en otra página si no cabe.
  */
 function bloqueFinal(
   L: Lienzo,
@@ -483,14 +490,12 @@ function bloqueFinal(
   const xTot = MARGEN + UTIL - ANCHO_TOTALES;
   const anchoIzq = filasTotales.length > 0 ? UTIL - ANCHO_TOTALES - 12 : UTIL;
   const filaTot = 13;
-
-  const lineasInfo = infoAdicional.map(({ nombre, valor }) => ({ nombre, ls: L.lineas(valor, anchoIzq - 110, 7.5) }));
-  const altoInfo = lineasInfo.length > 0 ? 20 + lineasInfo.reduce((a, i) => a + i.ls.length * 9.5 + 2, 0) : 0;
-  const altoPagos = pagos && pagos.length > 0 ? 18 + pagos.length * 13 + 6 : 0;
   const altoTot = filasTotales.length * filaTot;
-  L.reservar(Math.max(altoTot, altoInfo + altoPagos + 10));
 
+  // Los totales van juntos: si no caben en lo que queda de la página, todo el bloque empieza en la siguiente.
+  L.reservar(altoTot);
   const bloqueTop = L.y;
+  const paginaTotales = L.paginas;
   filasTotales.forEach(([etq, valor, fuerte], i) => {
     const y = bloqueTop + i * filaTot;
     L.caja(xTot, y, ANCHO_TOTALES - 62, filaTot, Boolean(fuerte));
@@ -499,36 +504,63 @@ function bloqueFinal(
     L.textoDerecha(dinero(valor), xTot + ANCHO_TOTALES - 4, y + 3, 7.5, Boolean(fuerte));
   });
 
-  let yi = bloqueTop;
-  if (lineasInfo.length > 0) {
-    L.caja(MARGEN, yi, anchoIzq, altoInfo);
-    L.texto("Información Adicional", MARGEN + 6, yi + 6, 8, true);
-    let y = yi + 20;
-    for (const { nombre, ls } of lineasInfo) {
-      L.texto(nombre, MARGEN + 6, y, 7.5, true);
-      ls.forEach((l, j) => L.texto(l, MARGEN + 110, y + j * 9.5, 7.5));
-      y += ls.length * 9.5 + 2;
+  // Columna izquierda, fila por fila.
+  const fila = (alto: number, dibujar: (y: number) => void) => {
+    L.reservar(alto);
+    dibujar(L.y);
+    L.y += alto;
+  };
+
+  if (infoAdicional.length > 0) {
+    fila(18, (y) => {
+      L.caja(MARGEN, y, anchoIzq, 18, true);
+      L.texto("Información Adicional", MARGEN + 6, y + 5, 8, true);
+    });
+    const anchoNombre = 104;
+    for (const { nombre, valor } of infoAdicional) {
+      const nombres = L.lineas(nombre, anchoNombre - 8, 7.5, true);
+      const valores = L.lineas(valor, anchoIzq - anchoNombre - 8, 7.5);
+      const alto = Math.max(nombres.length, valores.length) * 9.5 + 5;
+      fila(alto, (y) => {
+        L.caja(MARGEN, y, anchoIzq, alto);
+        nombres.forEach((l, j) => L.texto(l, MARGEN + 6, y + 3 + j * 9.5, 7.5, true));
+        valores.forEach((l, j) => L.texto(l, MARGEN + anchoNombre, y + 3 + j * 9.5, 7.5));
+      });
     }
-    yi += altoInfo + 10;
+    L.y += 10;
   }
 
   if (pagos && pagos.length > 0) {
     const wValor = 60;
-    L.caja(MARGEN, yi, anchoIzq - wValor, 16, true);
-    L.caja(MARGEN + anchoIzq - wValor, yi, wValor, 16, true);
-    L.texto("Forma de pago", MARGEN + 6, yi + 4, 7.5, true);
-    L.textoDerecha("Valor", MARGEN + anchoIzq - 4, yi + 4, 7.5, true);
-    yi += 16;
+    const encabezado = (y: number) => {
+      L.caja(MARGEN, y, anchoIzq - wValor, 16, true);
+      L.caja(MARGEN + anchoIzq - wValor, y, wValor, 16, true);
+      L.texto("Forma de pago", MARGEN + 6, y + 4, 7.5, true);
+      L.textoDerecha("Valor", MARGEN + anchoIzq - 4, y + 4, 7.5, true);
+    };
+    fila(16, encabezado);
     for (const p of pagos) {
       const plazo = p.plazo ? ` (${p.plazo} ${p.unidadTiempo ?? ""})`.trimEnd() : "";
-      L.caja(MARGEN, yi, anchoIzq - wValor, 13);
-      L.caja(MARGEN + anchoIzq - wValor, yi, wValor, 13);
-      L.texto(`${p.formaPago} - ${p.descripcion}${plazo}`, MARGEN + 6, yi + 3, 7);
-      L.textoDerecha(dinero(p.total), MARGEN + anchoIzq - 4, yi + 3, 7.5);
-      yi += 13;
+      const lineas = L.lineas(`${p.formaPago} - ${p.descripcion}${plazo}`, anchoIzq - wValor - 12, 7);
+      const alto = lineas.length * 9 + 4;
+      const pagina = L.paginas;
+      L.reservar(alto);
+      if (L.paginas !== pagina) {
+        // En la página nueva se repite el encabezado de la tabla.
+        encabezado(L.y);
+        L.y += 16;
+      }
+      L.caja(MARGEN, L.y, anchoIzq - wValor, alto);
+      L.caja(MARGEN + anchoIzq - wValor, L.y, wValor, alto);
+      lineas.forEach((l, j) => L.texto(l, MARGEN + 6, L.y + 3 + j * 9, 7));
+      L.textoDerecha(dinero(p.total), MARGEN + anchoIzq - 4, L.y + 3, 7.5);
+      L.y += alto;
     }
   }
-  L.y = Math.max(yi, bloqueTop + altoTot) + 12;
+
+  // Si la columna izquierda siguió en otra página, los totales ya quedaron atrás.
+  const finTotales = L.paginas === paginaTotales ? bloqueTop + altoTot : 0;
+  L.y = Math.max(L.y, finTotales) + 12;
 }
 
 // ---------------------------------------------------------------------------

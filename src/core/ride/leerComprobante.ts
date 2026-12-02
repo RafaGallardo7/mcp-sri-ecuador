@@ -164,8 +164,10 @@ function parsear(xml: string): Element {
 function desenvolver(xml: string): { raiz: Element; autorizacion?: ComprobanteBase["autorizacion"] } {
   let raiz = parsear(xml.trim());
   // Respuesta de autorización: puede venir sola o dentro de la respuesta SOAP completa.
-  const nodoAut =
-    raiz.localName === "autorizacion" ? raiz : (raiz.getElementsByTagName("autorizacion")[0] as Element | undefined);
+  // Puede haber varias autorizaciones de la misma clave (intentos previos): se prefiere la AUTORIZADA.
+  const candidatas =
+    raiz.localName === "autorizacion" ? [raiz] : (Array.from(raiz.getElementsByTagName("autorizacion")) as Element[]);
+  const nodoAut = candidatas.find((a) => texto(a, "estado") === "AUTORIZADO") ?? candidatas[0];
   if (!nodoAut || TIPOS_LEIBLES.has(raiz.localName ?? "")) return { raiz };
   const autorizacion = {
     estado: texto(nodoAut, "estado"),
