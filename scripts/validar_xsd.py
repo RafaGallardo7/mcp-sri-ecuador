@@ -21,7 +21,10 @@ cache = {}
 
 
 def validar(ruta: str) -> list[str]:
-    doc = etree.parse(ruta, parser)
+    try:
+        doc = etree.parse(ruta, parser)
+    except (etree.XMLSyntaxError, OSError) as e:
+        return [f"XML mal formado o ilegible: {e}"]
     raiz = doc.getroot()
     clave = (etree.QName(raiz).localname, raiz.get("version"))
     if clave not in ESQUEMAS:

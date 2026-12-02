@@ -253,3 +253,67 @@ describe("9. código de sustento de la retención", () => {
     ).toThrow(/sustento tributario tiene 2 dígitos/);
   });
 });
+
+describe("10. varias autorizaciones de la misma clave", () => {
+  it("se prefiere la AUTORIZADA aunque no venga primero", async () => {
+    const { elegirAutorizacion } = await import("../src/core/emision.js");
+    const rechazada = { estado: "NO AUTORIZADO", fechaAutorizacion: "2026-12-01T10:00:00-05:00", mensajes: [] };
+    const autorizada = { estado: "AUTORIZADO", numeroAutorizacion: "1", fechaAutorizacion: "2026-12-01T09:00:00-05:00", mensajes: [] };
+    expect(elegirAutorizacion([rechazada, autorizada])).toBe(autorizada);
+    // Sin ninguna autorizada: la más reciente por fecha.
+    const vieja = { estado: "NO AUTORIZADO", fechaAutorizacion: "2026-11-30T10:00:00-05:00", mensajes: [] };
+    expect(elegirAutorizacion([vieja, rechazada])).toBe(rechazada);
+    expect(elegirAutorizacion([])).toBeUndefined();
+  });
+
+  it("la emisión informa AUTORIZADO aunque el SRI liste antes un intento rechazado", async () => {
+    const { emitirComprobante } = await import("../src/core/emision.js");
+    const p = generarP12Prueba();
+    const { xml, claveAcceso } = construirFactura(base);
+    const r = await emitirComprobante({
+      xml,
+      claveAcceso,
+      certificado: cargarCertificado(p.p12, p.clave),
+      esperaMs: 0,
+      cliente: {
+        enviarComprobante: async () => ({ estado: "RECIBIDA", mensajes: [] }),
+        consultarAutorizacion: async () => ({
+          numeroComprobantes: 2,
+          autorizaciones: [
+            { estado: "NO AUTORIZADO", mensajes: [{ identificador: "35" }] },
+            { estado: "AUTORIZADO", numeroAutorizacion: claveAcceso, fechaAutorizacion: "2026-12-01T10:00:00-05:00", mensajes: [] },
+          ],
+        }),
+      },
+    });
+    expect(r.estado).toBe("AUTORIZADO");
+    expect(r.numeroAutorizacion).toBe(claveAcceso);
+  });
+
+  it("el RIDE toma la autorización AUTORIZADA de la respuesta del SRI", async () => {
+    const { leerComprobante } = await import("../src/core/ride/leerComprobante.js");
+    const { xml, claveAcceso } = construirFactura(base);
+    const respuesta = `<RespuestaAutorizacionComprobante><autorizaciones>
+      <autorizacion><estado>NO AUTORIZADO</estado><comprobante><![CDATA[${xml}]]></comprobante></autorizacion>
+      <autorizacion><estado>AUTORIZADO</estado><numeroAutorizacion>${claveAcceso}</numeroAutorizacion>
+        <fechaAutorizacion>2026-12-01T10:00:00-05:00</fechaAutorizacion><comprobante><![CDATA[${xml}]]></comprobante></autorizacion>
+      </autorizaciones></RespuestaAutorizacionComprobante>`;
+    expect(leerComprobante(respuesta).autorizacion).toMatchObject({ estado: "AUTORIZADO", numeroAutorizacion: claveAcceso });
+  });
+});
+
+describe("12. el RIDE no corta el bloque final", () => {
+  it("con muchos campos adicionales largos y muchas formas de pago, pasa a otra página sin salirse", async () => {
+    const { generarRide } = await import("../src/core/ride/ride.js");
+    const { PDFDocument } = await import("pdf-lib");
+    const infoAdicional = Object.fromEntries(
+      Array.from({ length: 15 }, (_, i) => [`Campo ${i + 1}`, `Valor largo ${i + 1} `.repeat(18).slice(0, 300)]),
+    );
+    const pagos = Array.from({ length: 20 }, () => ({ formaPago: "otrosConSistemaFinanciero" as const, total: 2.3, plazo: 30, unidadTiempo: "dias" }));
+    const xml = construirFactura({ ...base, infoAdicional, pagos }).xml;
+    const ride = await generarRide(xml, { fechaAutorizacion: "2026-12-01T10:00:00-05:00" });
+    expect(ride.paginas).toBeGreaterThan(1);
+    expect(ride.advertencias.filter((a) => /fuera del área/.test(a))).toEqual([]);
+    expect((await PDFDocument.load(ride.pdf)).getPageCount()).toBe(ride.paginas);
+  });
+});

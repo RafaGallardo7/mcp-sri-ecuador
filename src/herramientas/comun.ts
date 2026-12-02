@@ -3,7 +3,7 @@ import { FORMAS_PAGO, TARIFAS_IVA, TIPOS_COMPROBANTE, TIPOS_IDENTIFICACION, type
 import { IMPUESTOS_RETENCION } from "../core/retencion.js";
 import type { SriClient } from "../core/sriClient.js";
 
-export const VERSION = "0.6.1";
+export const VERSION = "0.6.2";
 
 export type ClienteSri = Pick<SriClient, "enviarComprobante" | "consultarAutorizacion">;
 

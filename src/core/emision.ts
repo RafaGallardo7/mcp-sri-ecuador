@@ -26,6 +26,21 @@ export interface DatosEmision {
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * El SRI devuelve todos los intentos de autorización de una clave (p. ej. un NO AUTORIZADO
+ * anterior y el AUTORIZADO actual), sin garantizar el orden. Si alguno está AUTORIZADO, ese manda;
+ * si no, el más reciente según su fecha (o el primero si no traen fecha).
+ */
+export function elegirAutorizacion(autorizaciones: Autorizacion[]): Autorizacion | undefined {
+  const autorizada = autorizaciones.find((a) => a.estado === "AUTORIZADO");
+  if (autorizada) return autorizada;
+  const conFecha = autorizaciones.filter((a) => a.fechaAutorizacion && !Number.isNaN(Date.parse(a.fechaAutorizacion)));
+  if (conFecha.length === autorizaciones.length && conFecha.length > 1) {
+    return [...conFecha].sort((a, b) => Date.parse(b.fechaAutorizacion!) - Date.parse(a.fechaAutorizacion!))[0];
+  }
+  return autorizaciones[0];
+}
+
+/**
  * Firma → recepción → autorización. Si el SRI responde que la clave ya está registrada
  * (error 43, típico de un reintento), pasa directo a consultar la autorización.
  */
@@ -44,7 +59,7 @@ export async function emitirComprobante(datos: DatosEmision): Promise<ResultadoE
   for (let i = 0; i < intentos; i++) {
     if (i > 0 || esperaMs > 0) await dormir(esperaMs);
     const respuesta = await datos.cliente.consultarAutorizacion(datos.claveAcceso);
-    ultima = respuesta.autorizaciones[0];
+    ultima = elegirAutorizacion(respuesta.autorizaciones);
     if (ultima && ultima.estado !== "EN PROCESO" && ultima.estado !== "PPR") break;
   }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.2] - 2026-12-01
+
+Correcciones de prioridad baja de la revisión de código.
+
+### Corregido
+- **Varias autorizaciones de la misma clave:** el SRI devuelve también los intentos anteriores. La emisión y el RIDE
+  prefieren la AUTORIZADA; si no hay, la más reciente por fecha (`elegirAutorizacion`).
+- **RIDE:** la información adicional y las formas de pago se dibujan fila por fila y continúan en otra página
+  (repitiendo el encabezado de la tabla de pagos) en lugar de salirse del área imprimible. Si algo quedara fuera,
+  el resultado trae una advertencia.
+- `scripts/validar_xsd.py` reporta un XML mal formado como inválido en lugar de terminar con un error.
+
 ## [0.6.1] - 2026-12-01
 
 Correcciones de una revisión de código. Para datos correctos, el XML generado no cambia.
