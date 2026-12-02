@@ -240,3 +240,47 @@ export function firmarComprobante(xml: string, certificado: Certificado, opcione
     xmlSinDeclaracion.slice(cierre)
   );
 }
+
+/**
+ * Código numérico estable (8 dígitos) para la clave de acceso: el mismo comprobante
+ * (emisor, tipo, ambiente, establecimiento, punto de emisión, secuencial y fecha) da siempre el mismo código.
+ *
+ * Así, si una emisión se corta después de que el SRI recibió el comprobante y se reintenta,
+ * se genera la MISMA clave de acceso y el SRI responde "clave registrada" (error 43) en vez de
+ * aceptar un segundo comprobante con el mismo número.
+ *
+ * Es un HMAC-SHA256 con una clave secreta derivada de la clave privada del certificado: nadie
+ * que no tenga la firma puede predecir las claves de acceso (que dan acceso al comprobante en el SRI).
+ */
+export function codigoNumericoEstable(
+  certificado: Certificado,
+  datos: {
+    tipoComprobante: string;
+    ruc: string;
+    ambiente: string;
+    establecimiento: string;
+    puntoEmision: string;
+    secuencial: string | number;
+    fechaEmision: Date | string;
+  },
+): string {
+  const secreto = forge.md.sha256.create();
+  secreto.update(`mcp-sri-ecuador/codigo-numerico/v1:${certificado.privateKey.d.toString(16)}`);
+  const hmac = forge.hmac.create();
+  hmac.start("sha256", secreto.digest().bytes());
+  const fecha =
+    datos.fechaEmision instanceof Date ? datos.fechaEmision.toISOString().slice(0, 10) : datos.fechaEmision.trim();
+  hmac.update(
+    forge.util.encodeUtf8([
+      datos.tipoComprobante,
+      datos.ruc.trim(),
+      datos.ambiente,
+      String(datos.establecimiento).trim().padStart(3, "0"),
+      String(datos.puntoEmision).trim().padStart(3, "0"),
+      String(datos.secuencial).trim().padStart(9, "0"),
+      fecha,
+    ].join("|")),
+  );
+  const hex = hmac.digest().toHex();
+  return String(Number(BigInt(`0x${hex.slice(0, 15)}`) % 100_000_000n)).padStart(8, "0");
+}

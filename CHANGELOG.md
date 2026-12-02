@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.6.1] - 2026-12-01
+
+Correcciones de una revisión de código. Para datos correctos, el XML generado no cambia.
+
+### Seguridad
+- **Servidor público:** cada mensaje de un lote JSON-RPC consume su cupo del límite por IP (antes un lote contaba
+  como una sola solicitud) y se rechazan lotes de más de 10 mensajes.
+
+### Corregido
+- **Reintentos sin duplicados:** al emitir sin `codigoNumerico`, se deriva uno estable del comprobante y del
+  certificado (HMAC con una clave derivada de la firma). Un reintento usa la misma clave de acceso, así el SRI
+  responde "clave registrada" en lugar de aceptar un segundo comprobante; y nadie sin la firma puede predecir las claves.
+- **`sri_enviar_comprobante`** toma el ambiente del propio XML y se niega si se pide otro distinto.
+- **Identificación según su tipo:** un RUC debe tener 13 dígitos y una cédula 10 (antes un RUC con una cédula pasaba sin aviso).
+- **Consumidor final:** advertencia si la factura supera USD 50 (USD 200 para RIMPE Negocio Popular).
+- **Fechas inexistentes** (31/02, mes 13, años fuera de 20xx) se rechazan.
+- **Textos:** saltos de línea, tabulaciones y caracteres de control se limpian al escribir el XML (rompían el XSD
+  o dejaban el XML mal formado) y se recortan espacios; los textos obligatorios vacíos son un error.
+- **Retención:** el código de sustento tributario debe tener 2 dígitos.
+
 ## [0.6.0] - 2026-12-01
 
 ### Añadido

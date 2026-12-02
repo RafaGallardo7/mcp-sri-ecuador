@@ -5,7 +5,7 @@ import { emitirComprobante } from "./core/emision.js";
 import { construirFactura } from "./core/factura.js";
 import { construirNotaCredito } from "./core/notaCredito.js";
 import { construirRetencion } from "./core/retencion.js";
-import { describirCertificado, firmarComprobante, type Certificado } from "./core/firma.js";
+import { codigoNumericoEstable, describirCertificado, firmarComprobante, type Certificado } from "./core/firma.js";
 import { SriClient } from "./core/sriClient.js";
 import {
   ambienteSchema,
@@ -34,6 +34,12 @@ export interface OpcionesServidor extends OpcionesPublicas {
 const SIN_CERTIFICADO =
   "No hay certificado de firma configurado. Define SRI_P12_PATH y SRI_P12_PASSWORD en la configuración del servidor MCP.";
 
+/** Lee el ambiente (<ambiente>1|2</ambiente> de infoTributaria) de un comprobante. */
+export function ambienteDelComprobante(xml: string): Ambiente | undefined {
+  const m = /<infoTributaria>[\s\S]*?<ambiente>\s*([12])\s*<\/ambiente>/.exec(xml);
+  return m ? (m[1] === "2" ? "produccion" : "pruebas") : undefined;
+}
+
 /** Servidor completo (uso local por stdio): herramientas públicas + firma y emisión. */
 export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
   const ambienteDefecto: Ambiente = opciones.ambientePorDefecto ?? "pruebas";
@@ -44,6 +50,37 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
     certificadoCache ??= opciones.obtenerCertificado();
     return certificadoCache;
   };
+
+  /**
+   * Sin código numérico explícito, se usa uno estable derivado del comprobante y del certificado,
+   * para que un reintento genere la misma clave de acceso y no un comprobante duplicado.
+   */
+  const conCodigoEstable = <T extends {
+    codigoNumerico?: string | undefined;
+    emisor: { ruc: string };
+    establecimiento: string;
+    puntoEmision: string;
+    secuencial: string | number;
+    fechaEmision: string;
+  }>(
+    args: T,
+    tipoComprobante: string,
+    ambiente: Ambiente,
+  ): T =>
+    args.codigoNumerico
+      ? args
+      : {
+          ...args,
+          codigoNumerico: codigoNumericoEstable(certificado(), {
+            tipoComprobante,
+            ruc: args.emisor.ruc,
+            ambiente,
+            establecimiento: args.establecimiento,
+            puntoEmision: args.puntoEmision,
+            secuencial: args.secuencial,
+            fechaEmision: args.fechaEmision,
+          }),
+        };
 
   const server = new McpServer({ name: "mcp-sri-ecuador", version: VERSION });
   registrarHerramientasPublicas(server, {
@@ -102,7 +139,7 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
     async ({ intentosAutorizacion, ...args }) => {
       try {
         const ambiente = args.ambiente ?? ambienteDefecto;
-        const factura = construirFactura({ ...args, ambiente });
+        const factura = construirFactura({ ...conCodigoEstable(args, "factura", ambiente), ambiente });
         const resultado = await emitirComprobante({
           xml: factura.xml,
           claveAcceso: factura.claveAcceso,
@@ -142,7 +179,7 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
     async ({ intentosAutorizacion, ...args }) => {
       try {
         const ambiente = args.ambiente ?? ambienteDefecto;
-        const nc = construirNotaCredito({ ...args, ambiente });
+        const nc = construirNotaCredito({ ...conCodigoEstable(args, "notaCredito", ambiente), ambiente });
         const resultado = await emitir(nc.xml, nc.claveAcceso, ambiente, intentosAutorizacion);
         return json({ ambiente, totales: nc.totales, advertencias: nc.advertencias, ...resultado });
       } catch (e) {
@@ -164,7 +201,7 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
     async ({ intentosAutorizacion, ...args }) => {
       try {
         const ambiente = args.ambiente ?? ambienteDefecto;
-        const ret = construirRetencion({ ...args, ambiente });
+        const ret = construirRetencion({ ...conCodigoEstable(args, "comprobanteRetencion", ambiente), ambiente });
         const resultado = await emitir(ret.xml, ret.claveAcceso, ambiente, intentosAutorizacion);
         return json({ ambiente, totales: ret.totales, advertencias: ret.advertencias, ...resultado });
       } catch (e) {
@@ -178,13 +215,19 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
     {
       title: "Enviar comprobante firmado al SRI",
       description:
-        "Envía un XML YA FIRMADO (XAdES-BES) al web service de recepción del SRI y devuelve el estado (RECIBIDA/DEVUELTA) y mensajes.",
+        "Envía un XML YA FIRMADO (XAdES-BES) al web service de recepción del SRI y devuelve el estado (RECIBIDA/DEVUELTA) y mensajes. " +
+        "El ambiente (pruebas/producción) se toma del propio comprobante.",
       inputSchema: { xmlFirmado: z.string(), ambiente: ambienteSchema },
       annotations: { destructiveHint: true, openWorldHint: true },
     },
     async ({ xmlFirmado, ambiente }) => {
       try {
-        return json(await crearCliente(ambiente ?? ambienteDefecto).enviarComprobante(xmlFirmado));
+        // El ambiente sale del propio comprobante: enviarlo a otro ambiente nunca es lo que se quiere.
+        const delXml = ambienteDelComprobante(xmlFirmado);
+        if (ambiente && delXml && ambiente !== delXml) {
+          throw new Error(`El comprobante es de ${delXml} y se pidió enviarlo a ${ambiente}. Revisa el XML o el ambiente.`);
+        }
+        return json(await crearCliente(delXml ?? ambiente ?? ambienteDefecto).enviarComprobante(xmlFirmado));
       } catch (e) {
         return error(e);
       }

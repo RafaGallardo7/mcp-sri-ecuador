@@ -14,10 +14,12 @@ import { crearServidorPublico } from "./herramientas/publicas.js";
 import {
   cabeceras,
   conCabeceras,
+  contarLlamadasAlSri,
+  contarMensajes,
   errorJsonRpc,
   excedeLimite,
-  llamaAlSri,
   MAX_CUERPO_BYTES,
+  MAX_MENSAJES_LOTE,
   normalizarRuta,
   paginaHtml,
   portada,
@@ -60,7 +62,16 @@ export default {
       } catch {
         return errorJsonRpc(400, "JSON inválido.");
       }
-      if (llamaAlSri(cuerpo) && (await excedeLimite(env.LIMITE_SRI, ip))) {
+      const mensajes = contarMensajes(cuerpo);
+      if (mensajes > MAX_MENSAJES_LOTE) {
+        return errorJsonRpc(400, `Un lote admite hasta ${MAX_MENSAJES_LOTE} mensajes.`);
+      }
+      // La primera unidad del límite general ya se consumió arriba; el resto del lote cuenta aparte.
+      if (mensajes > 1 && (await excedeLimite(env.LIMITE_GENERAL, ip, mensajes - 1))) {
+        return errorJsonRpc(429, "Demasiadas solicitudes. Intenta de nuevo en un minuto.", { "Retry-After": "60" });
+      }
+      const alSri = contarLlamadasAlSri(cuerpo);
+      if (alSri > 0 && (await excedeLimite(env.LIMITE_SRI, ip, alSri))) {
         return errorJsonRpc(429, "Demasiadas consultas al SRI. Intenta de nuevo en un minuto.", { "Retry-After": "60" });
       }
     }

@@ -4,6 +4,7 @@ import {
   calcularItems,
   dec2,
   dec6,
+  exigirTexto,
   nodoImpuestoDetalle,
   nodoInfoAdicional,
   nodoInfoTributaria,
@@ -13,8 +14,8 @@ import {
   type ItemFactura,
   type TotalImpuesto,
 } from "./factura.js";
-import { validarIdentificacion, validarRuc } from "./identificacion.js";
-import { hoja, nodo, serializarXml, type NodoXml } from "./xml.js";
+import { validarIdentificacionPorTipo, validarRuc } from "./identificacion.js";
+import { hoja, limpiarTexto, nodo, serializarXml, type NodoXml } from "./xml.js";
 
 export interface DocumentoModificado {
   /** Tipo del comprobante que se modifica. Por defecto: factura. */
@@ -73,12 +74,13 @@ export function construirNotaCredito(datos: DatosNotaCredito): ResultadoNotaCred
   if (comprador.tipoIdentificacion === "consumidorFinal") {
     throw new Error("Una nota de crédito no se puede emitir a consumidor final: identifica al comprador (cédula, RUC o pasaporte)");
   }
-  if (comprador.tipoIdentificacion === "ruc" || comprador.tipoIdentificacion === "cedula") {
-    const v = validarIdentificacion(comprador.identificacion);
-    if (!v.valido) advertencias.push(`Identificación del comprador: ${v.mensaje}`);
-  }
+  const avisoId = validarIdentificacionPorTipo(comprador.tipoIdentificacion, comprador.identificacion, "Comprador");
+  if (avisoId) advertencias.push(avisoId);
+  exigirTexto(comprador.razonSocial, "Razón social del comprador");
+  exigirTexto(datos.emisor.razonSocial, "Razón social del emisor");
+  exigirTexto(datos.emisor.dirMatriz, "Dirección matriz del emisor");
 
-  const motivo = datos.motivo.trim().replace(/\s*\n\s*/g, " ");
+  const motivo = limpiarTexto(datos.motivo);
   if (motivo.length === 0) throw new Error("Indica el motivo de la nota de crédito");
   if (motivo.length > 300) throw new Error("El motivo admite hasta 300 caracteres");
 

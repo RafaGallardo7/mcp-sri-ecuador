@@ -85,7 +85,7 @@ describe("construirFactura", () => {
       ...base,
       comprador: { ...base.comprador, identificacion: "1710034066" },
     });
-    expect(advertencias[0]).toMatch(/comprador/);
+    expect(advertencias[0]).toMatch(/comprador/i);
   });
 
   it("advierte si los pagos no cuadran y exige total con varios pagos", () => {
