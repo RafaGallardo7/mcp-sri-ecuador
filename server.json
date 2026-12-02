@@ -8,13 +8,13 @@
     "url": "https://github.com/RafaGallardo7/mcp-sri-ecuador",
     "source": "github"
   },
-  "version": "0.4.1",
+  "version": "0.4.2",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "mcp-sri-ecuador",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "transport": {
         "type": "stdio"
       },
@@ -23,7 +23,10 @@
           "name": "SRI_AMBIENTE",
           "description": "Ambiente del SRI: pruebas o produccion.",
           "default": "pruebas",
-          "choices": ["pruebas", "produccion"],
+          "choices": [
+            "pruebas",
+            "produccion"
+          ],
           "isRequired": false,
           "isSecret": false
         },
