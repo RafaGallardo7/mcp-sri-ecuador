@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.2] - 2026-12-01
+
+### Cambiado
+- Publicación en npm con **Trusted Publishing** (OIDC): el workflow ya no usa tokens guardados.
+- README: badge de calidad y sección para probar el servidor en [Glama](https://glama.ai/mcp/servers/RafaGallardo7/mcp-sri-ecuador).
+
 ## [0.4.1] - 2026-12-01
 
 ### Añadido
