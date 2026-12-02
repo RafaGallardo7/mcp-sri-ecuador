@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0] - 2026-12-01
+
+### Añadido
+- **Nota de crédito (v1.1.0):** `construirNotaCredito`, herramientas `sri_generar_nota_credito_xml` y `sri_emitir_nota_credito`.
+- **Comprobante de retención (v2.0.0, documentos sustento):** `construirRetencion`, herramientas
+  `sri_generar_retencion_xml` y `sri_emitir_retencion`. Renta, IVA e ISD; el código de IVA se deduce del
+  porcentaje (tabla 20 de la ficha técnica).
+- **RIDE** de nota de crédito y de retención (`generarRide`, que reemplaza a `generarRideFactura`, que sigue disponible).
+  También lee retenciones del esquema anterior 1.0.0.
+- **Validación contra los XSD oficiales del SRI** en tests y en el job de CI `xsd-oficial`
+  (`scripts/ejemplos-xml.ts` + `scripts/validar_xsd.py`), incluidos los comprobantes firmados.
+- `leerComprobante` para leer factura, nota de crédito y retención desde XML.
+
+### Cambiado
+- El cálculo de ítems e IVA y los bloques comunes del XML (`infoTributaria`, `infoAdicional`) se comparten
+  entre comprobantes. El XML de la factura no cambia.
+
 ## [0.5.0] - 2026-12-01
 
 ### Añadido

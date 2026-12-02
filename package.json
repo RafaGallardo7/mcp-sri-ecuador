@@ -1,8 +1,8 @@
 {
   "name": "mcp-sri-ecuador",
   "mcpName": "io.github.RafaGallardo7/mcp-sri-ecuador",
-  "version": "0.5.0",
-  "description": "Servidor MCP para facturación electrónica del SRI (Ecuador): XML de factura, firma XAdES-BES, envío y autorización.",
+  "version": "0.6.0",
+  "description": "Servidor MCP para la facturación electrónica del SRI (Ecuador): factura, nota de crédito y retención; firma XAdES-BES, envío, autorización y RIDE en PDF.",
   "type": "module",
   "license": "MIT",
   "author": "Rafael Gallardo <https://github.com/RafaGallardo7>",
@@ -15,15 +15,19 @@
     "url": "https://github.com/RafaGallardo7/mcp-sri-ecuador/issues"
   },
   "keywords": [
-    "xades",
+    "claude",
+    "ecuador",
+    "factura",
+    "facturacion-electronica",
     "firma-electronica",
     "mcp",
     "model-context-protocol",
+    "nota-de-credito",
+    "pdf",
+    "retencion",
+    "ride",
     "sri",
-    "ecuador",
-    "facturacion-electronica",
-    "factura",
-    "claude"
+    "xades"
   ],
   "bin": {
     "mcp-sri-ecuador": "dist/index.js"

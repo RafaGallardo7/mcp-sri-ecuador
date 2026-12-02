@@ -17,6 +17,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      # lxml permite que los tests validen los comprobantes contra los XSD oficiales del SRI.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install lxml
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
@@ -38,3 +43,20 @@ jobs:
       - run: pip install lxml cryptography
       - run: npx tsx scripts/firmar-ejemplo.ts firmado.xml cert.pem
       - run: python scripts/verificar_firma.py firmado.xml cert.pem
+
+  # Todos los comprobantes de ejemplo (sin firmar y firmados) contra los XSD oficiales del SRI.
+  xsd-oficial:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: pip install lxml
+      - run: npx tsx scripts/ejemplos-xml.ts ejemplos-xml
+      - run: python scripts/validar_xsd.py ejemplos-xml/*.xml

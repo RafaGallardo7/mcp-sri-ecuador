@@ -1,6 +1,14 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { barrasCode128 } from "./code128.js";
-import { leerFactura, type FacturaLeida } from "./leerFactura.js";
+import {
+  leerComprobante,
+  type ComprobanteLeido,
+  type DetalleLeido,
+  type FacturaLeida,
+  type NotaCreditoLeida,
+  type RetencionLeida,
+  type SubtotalTarifa,
+} from "./leerComprobante.js";
 
 export interface OpcionesRide {
   /** Número de autorización. Si se omite, se usa el de la respuesta del SRI o la clave de acceso (esquema offline). */
@@ -13,6 +21,7 @@ export interface OpcionesRide {
 
 export interface ResultadoRide {
   pdf: Uint8Array;
+  tipo: ComprobanteLeido["tipo"];
   claveAcceso: string;
   numero: string;
   paginas: number;
@@ -168,30 +177,83 @@ async function cargarLogo(doc: PDFDocument, logo: Uint8Array | string): Promise<
   throw new Error("El logo debe ser PNG o JPG");
 }
 
-/** Genera el RIDE (representación impresa) de una factura electrónica a partir de su XML. */
-export async function generarRideFactura(xml: string, opciones: OpcionesRide = {}): Promise<ResultadoRide> {
-  return dibujarRide(leerFactura(xml), opciones);
+const TITULOS: Record<ComprobanteLeido["tipo"], string> = {
+  factura: "FACTURA",
+  notaCredito: "NOTA DE CRÉDITO",
+  comprobanteRetencion: "COMPROBANTE DE RETENCIÓN",
+};
+
+/**
+ * Genera el RIDE (representación impresa) de un comprobante electrónico a partir de su XML:
+ * factura, nota de crédito o comprobante de retención (firmado, sin firmar o la respuesta de autorización).
+ */
+export async function generarRide(xml: string, opciones: OpcionesRide = {}): Promise<ResultadoRide> {
+  return dibujarRide(leerComprobante(xml), opciones);
 }
 
-export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}): Promise<ResultadoRide> {
+/** @deprecated Usa `generarRide`, que además admite notas de crédito y retenciones. */
+export const generarRideFactura = generarRide;
+
+export async function dibujarRide(c: ComprobanteLeido, opciones: OpcionesRide = {}): Promise<ResultadoRide> {
   const advertencias: string[] = [];
+  const titulo = TITULOS[c.tipo];
   const doc = await PDFDocument.create();
-  doc.setTitle(`RIDE Factura ${f.numero}`);
-  doc.setAuthor(textoSeguro(f.emisor.razonSocial));
+  doc.setTitle(textoSeguro(`RIDE ${titulo.charAt(0)}${titulo.slice(1).toLowerCase()} ${c.numero}`));
+  doc.setAuthor(textoSeguro(c.emisor.razonSocial));
   doc.setCreator("mcp-sri-ecuador");
   doc.setProducer("mcp-sri-ecuador (pdf-lib)");
-  doc.setSubject(`Clave de acceso ${f.claveAcceso}`);
+  doc.setSubject(`Clave de acceso ${c.claveAcceso}`);
 
   const L = new Lienzo(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold));
 
-  const numeroAutorizacion = opciones.numeroAutorizacion ?? f.autorizacion?.numeroAutorizacion ?? f.claveAcceso;
-  const fechaAutorizacion = opciones.fechaAutorizacion ?? f.autorizacion?.fechaAutorizacion;
+  const numeroAutorizacion = opciones.numeroAutorizacion ?? c.autorizacion?.numeroAutorizacion ?? c.claveAcceso;
+  const fechaAutorizacion = opciones.fechaAutorizacion ?? c.autorizacion?.fechaAutorizacion;
   if (!fechaAutorizacion) advertencias.push("No se indicó la fecha de autorización: el RIDE la muestra vacía.");
-  if (f.autorizacion?.estado && f.autorizacion.estado !== "AUTORIZADO") {
-    advertencias.push(`El comprobante está en estado ${f.autorizacion.estado}, no AUTORIZADO.`);
+  if (c.autorizacion?.estado && c.autorizacion.estado !== "AUTORIZADO") {
+    advertencias.push(`El comprobante está en estado ${c.autorizacion.estado}, no AUTORIZADO.`);
   }
 
-  // ---------- Encabezado: emisor (izq.) y autorización (der.) ----------
+  await encabezado(L, c, titulo, numeroAutorizacion, fechaAutorizacion, opciones.logo, advertencias);
+
+  if (c.ambiente === "pruebas") {
+    L.texto("DOCUMENTO DE PRUEBA - SIN VALIDEZ TRIBUTARIA", MARGEN, L.y, 8, true, GRIS);
+    L.y += 14;
+  }
+
+  if (c.tipo === "factura") cuerpoFactura(L, c);
+  else if (c.tipo === "notaCredito") cuerpoNotaCredito(L, c);
+  else cuerpoRetencion(L, c);
+
+  // Pie de página en todas las hojas
+  const paginas = doc.getPages();
+  paginas.forEach((p, i) => {
+    const pie = textoSeguro(`${titulo} ${c.numero} - Clave de acceso ${c.claveAcceso} - Página ${i + 1} de ${paginas.length}`);
+    p.drawText(pie, { x: MARGEN, y: MARGEN / 2, size: 6.5, font: L.normal, color: GRIS });
+  });
+
+  return {
+    pdf: await doc.save(),
+    tipo: c.tipo,
+    claveAcceso: c.claveAcceso,
+    numero: c.numero,
+    paginas: paginas.length,
+    advertencias,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Secciones
+// ---------------------------------------------------------------------------
+
+async function encabezado(
+  L: Lienzo,
+  c: ComprobanteLeido,
+  titulo: string,
+  numeroAutorizacion: string,
+  fechaAutorizacion: string | undefined,
+  logo: OpcionesRide["logo"],
+  advertencias: string[],
+) {
   const colIzqW = 262;
   const colDerX = MARGEN + colIzqW + 10;
   const colDerW = UTIL - colIzqW - 10;
@@ -199,9 +261,9 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
 
   // Logo o nombre comercial grande
   let yIzq = top;
-  if (opciones.logo) {
+  if (logo) {
     try {
-      const img = await cargarLogo(doc, opciones.logo);
+      const img = await cargarLogo(L.doc, logo);
       const escala = Math.min(colIzqW / img.width, 80 / img.height);
       const w = img.width * escala;
       const h = img.height * escala;
@@ -212,7 +274,7 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
     }
   }
   if (yIzq === top) {
-    for (const l of L.lineas(f.emisor.nombreComercial ?? f.emisor.razonSocial, colIzqW, 15, true).slice(0, 3)) {
+    for (const l of L.lineas(c.emisor.nombreComercial ?? c.emisor.razonSocial, colIzqW, 15, true).slice(0, 3)) {
       L.texto(l, MARGEN + 4, yIzq + 6, 15, true);
       yIzq += 19;
     }
@@ -220,15 +282,16 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
   }
 
   // Caja del emisor
+  const e = c.emisor;
   const filasEmisor: Array<[string, string | undefined]> = [
-    ["", f.emisor.razonSocial],
-    ["", f.emisor.nombreComercial && f.emisor.nombreComercial !== f.emisor.razonSocial ? f.emisor.nombreComercial : undefined],
-    ["Dirección Matriz:", f.emisor.dirMatriz],
-    ["Dirección Sucursal:", f.emisor.dirEstablecimiento],
-    ["Contribuyente Especial Nro:", f.emisor.contribuyenteEspecial],
-    ["OBLIGADO A LLEVAR CONTABILIDAD:", f.emisor.obligadoContabilidad],
-    ["", f.emisor.contribuyenteRimpe],
-    ["Agente de Retención Resolución No.:", f.emisor.agenteRetencion],
+    ["", e.razonSocial],
+    ["", e.nombreComercial && e.nombreComercial !== e.razonSocial ? e.nombreComercial : undefined],
+    ["Dirección Matriz:", e.dirMatriz],
+    ["Dirección Sucursal:", e.dirEstablecimiento],
+    ["Contribuyente Especial Nro:", e.contribuyenteEspecial],
+    ["OBLIGADO A LLEVAR CONTABILIDAD:", e.obligadoContabilidad],
+    ["", e.contribuyenteRimpe],
+    ["Agente de Retención Resolución No.:", e.agenteRetencion],
   ];
   const cajaEmisorTop = yIzq;
   let ye = cajaEmisorTop + 8;
@@ -254,11 +317,14 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
   let yd = top + 8;
   const xd = colDerX + 8;
   const wd = colDerW - 16;
-  L.texto(`R.U.C.: ${f.emisor.ruc}`, xd, yd, 11, true);
+  L.texto(`R.U.C.: ${e.ruc}`, xd, yd, 11, true);
   yd += 18;
-  L.texto("FACTURA", xd, yd, 13, true);
-  yd += 18;
-  L.texto(`No. ${f.numero}`, xd, yd, 10);
+  for (const l of L.lineas(titulo, wd, 13, true)) {
+    L.texto(l, xd, yd, 13, true);
+    yd += 16;
+  }
+  yd += 2;
+  L.texto(`No. ${c.numero}`, xd, yd, 10);
   yd += 18;
   L.texto("NÚMERO DE AUTORIZACIÓN", xd, yd, 8, true);
   yd += 11;
@@ -271,52 +337,49 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
   L.texto(fechaAutorizacion ?? "", xd + 128, yd, 7);
   yd += 12;
   L.texto("AMBIENTE:", xd, yd, 7, true);
-  L.texto(f.ambiente === "produccion" ? "PRODUCCIÓN" : "PRUEBAS", xd + 128, yd, 7);
+  L.texto(c.ambiente === "produccion" ? "PRODUCCIÓN" : "PRUEBAS", xd + 128, yd, 7);
   yd += 12;
   L.texto("EMISIÓN:", xd, yd, 7, true);
-  L.texto(f.tipoEmision === "1" ? "NORMAL" : f.tipoEmision, xd + 128, yd, 7);
+  L.texto(c.tipoEmision === "1" ? "NORMAL" : c.tipoEmision, xd + 128, yd, 7);
   yd += 14;
   L.texto("CLAVE DE ACCESO", xd, yd, 8, true);
   yd += 12;
-  L.barras(f.claveAcceso, xd, yd, wd, 38);
+  L.barras(c.claveAcceso, xd, yd, wd, 38);
   yd += 42;
-  const digitos = f.claveAcceso;
-  const anchoDig = L.normal.widthOfTextAtSize(digitos, 6.5);
-  L.texto(digitos, xd + Math.max(0, (wd - anchoDig) / 2), yd, 6.5);
+  const anchoDig = L.normal.widthOfTextAtSize(c.claveAcceso, 6.5);
+  L.texto(c.claveAcceso, xd + Math.max(0, (wd - anchoDig) / 2), yd, 6.5);
   yd += 14;
 
-  const altoCabecera = Math.max(ye - cajaEmisorTop + 4, 0);
-  L.caja(MARGEN, cajaEmisorTop, colIzqW, Math.max(altoCabecera, yd - cajaEmisorTop));
-  L.caja(colDerX, top, colDerW, Math.max(yd - top, ye + 4 - top));
-  L.y = Math.max(ye + 4, yd) + 10;
+  const fondo = Math.max(ye + 4, yd);
+  L.caja(MARGEN, cajaEmisorTop, colIzqW, fondo - cajaEmisorTop);
+  L.caja(colDerX, top, colDerW, fondo - top);
+  L.y = fondo + 10;
+}
 
-  if (f.ambiente === "pruebas") {
-    L.texto("DOCUMENTO DE PRUEBA - SIN VALIDEZ TRIBUTARIA", MARGEN, L.y, 8, true, GRIS);
-    L.y += 14;
-  }
-
-  // ---------- Comprador ----------
-  const compTop = L.y;
-  let yc = compTop + 7;
-  const filaComp = (etq: string, val: string, x: number, w: number, y: number) => {
-    L.texto(etq, x, y, 7.5, true);
+/** Recuadro de datos del comprador / sujeto retenido: filas con hasta dos pares etiqueta-valor. */
+function cajaDatos(L: Lienzo, filas: Array<[string, string | undefined, string?, string?]>) {
+  const top = L.y;
+  let y = top + 7;
+  const par = (etq: string, val: string, x: number, w: number, yy: number) => {
+    L.texto(etq, x, yy, 7.5, true);
     const ew = L.negrita.widthOfTextAtSize(textoSeguro(etq), 7.5) + 4;
     const ls = L.lineas(val, w - ew, 7.5);
-    ls.forEach((l, i) => L.texto(l, x + ew, y + i * 10, 7.5));
+    ls.forEach((l, i) => L.texto(l, x + ew, yy + i * 10, 7.5));
     return ls.length * 10;
   };
   const mitad = UTIL * 0.62;
-  const h1 = filaComp("Razón Social / Nombres y Apellidos:", f.comprador.razonSocial, MARGEN + 6, mitad - 10, yc);
-  filaComp("Identificación:", f.comprador.identificacion, MARGEN + mitad, UTIL - mitad - 6, yc);
-  yc += Math.max(h1, 10) + 3;
-  filaComp("Fecha Emisión:", f.fechaEmision, MARGEN + 6, mitad - 10, yc);
-  if (f.guiaRemision) filaComp("Guía de Remisión:", f.guiaRemision, MARGEN + mitad, UTIL - mitad - 6, yc);
-  yc += 13;
-  if (f.comprador.direccion) yc += filaComp("Dirección:", f.comprador.direccion, MARGEN + 6, UTIL - 12, yc) + 3;
-  L.caja(MARGEN, compTop, UTIL, yc - compTop + 3);
-  L.y = yc + 12;
+  for (const [e1, v1, e2, v2] of filas) {
+    if (!v1 && !v2) continue;
+    const ancho1 = e2 ? mitad - 10 : UTIL - 12;
+    const h1 = v1 ? par(e1, v1, MARGEN + 6, ancho1, y) : 0;
+    const h2 = e2 && v2 ? par(e2, v2, MARGEN + mitad, UTIL - mitad - 6, y) : 0;
+    y += Math.max(h1, h2, 10) + 3;
+  }
+  L.caja(MARGEN, top, UTIL, y - top + 3);
+  L.y = y + 12;
+}
 
-  // ---------- Detalle ----------
+function tablaDetalle(L: Lienzo, detalles: DetalleLeido[]) {
   const columnas = [
     { t: "Cod. Principal", w: 62, a: "izq" as const },
     { t: "Cod. Auxiliar", w: 58, a: "izq" as const },
@@ -327,29 +390,41 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
     { t: "Precio Total", w: 58, a: "der" as const },
   ];
   columnas[3]!.w = UTIL - columnas.reduce((a, c) => a + c.w, 0);
+  const filas = detalles.map((d) => [
+    d.codigoPrincipal,
+    d.codigoAuxiliar ?? "",
+    decimal(d.cantidad),
+    d.descripcion,
+    decimal(d.precioUnitario),
+    dinero(Number(d.descuento)),
+    dinero(Number(d.precioTotalSinImpuesto)),
+  ]);
+  tabla(L, columnas, filas);
+}
+
+/** Tabla con encabezado gris que se repite al cambiar de página. */
+function tabla(L: Lienzo, columnas: Array<{ t: string; w: number; a: "izq" | "der" }>, filas: string[][]) {
   const xs: number[] = [];
   columnas.reduce((x, c) => (xs.push(x), x + c.w), MARGEN);
 
   const encabezadoTabla = () => {
-    L.caja(MARGEN, L.y, UTIL, 18, true);
+    const altos = columnas.map((c) => Math.min(L.lineas(c.t, c.w - 6, 7, true).length, 3));
+    const alto = Math.max(...altos) * 8 + 8;
+    L.caja(MARGEN, L.y, UTIL, alto, true);
     columnas.forEach((c, i) => {
-      const ls = L.lineas(c.t, c.w - 6, 7, true);
-      ls.slice(0, 2).forEach((l, j) => L.texto(l, xs[i]! + 3, L.y + (ls.length > 1 ? 2 : 6) + j * 8, 7, true));
+      const ls = L.lineas(c.t, c.w - 6, 7, true).slice(0, 3);
+      ls.forEach((l, j) => {
+        const y = L.y + (alto - ls.length * 8) / 2 + j * 8;
+        if (c.a === "der") L.textoDerecha(l, xs[i]! + c.w - 3, y, 7, true);
+        else L.texto(l, xs[i]! + 3, y, 7, true);
+      });
     });
-    L.y += 18;
+    L.y += alto;
   };
   encabezadoTabla();
 
-  for (const d of f.detalles) {
-    const celdas = [
-      d.codigoPrincipal,
-      d.codigoAuxiliar ?? "",
-      decimal(d.cantidad),
-      d.descripcion,
-      decimal(d.precioUnitario),
-      dinero(Number(d.descuento)),
-      dinero(Number(d.precioTotalSinImpuesto)),
-    ].map((v, i) => L.lineas(v, columnas[i]!.w - 6, 7.5));
+  for (const fila of filas) {
+    const celdas = fila.map((v, i) => L.lineas(v, columnas[i]!.w - 6, 7.5));
     const alto = Math.max(...celdas.map((c) => c.length)) * 9.5 + 6;
     if (L.reservar(alto + 4)) encabezadoTabla();
     L.caja(MARGEN, L.y, UTIL, alto);
@@ -371,53 +446,57 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
     L.y += alto;
   }
   L.y += 12;
+}
 
-  // ---------- Totales (der.) e información adicional + pagos (izq.) ----------
-  const t = f.totales;
-  const totalIva = t.subtotalesPorTarifa.reduce((a, s) => a + s.valor, 0);
-  const subtotal = (filtro: (s: { tarifa: number; nombre: string }) => boolean) =>
-    t.subtotalesPorTarifa.filter(filtro).reduce((a, s) => a + s.base, 0);
-  const tarifasConIva = t.subtotalesPorTarifa.filter((s) => s.tarifa > 0);
-  const filasTotales: Array<[string, number, boolean?]> = [
-    ...(tarifasConIva.length > 0
-      ? tarifasConIva.map((s) => [`SUBTOTAL ${s.nombre}`, s.base] as [string, number])
-      : [["SUBTOTAL 15%", 0] as [string, number]]),
-    ["SUBTOTAL 0%", subtotal((s) => s.nombre === "0%")],
-    ["SUBTOTAL NO OBJETO DE IVA", subtotal((s) => s.nombre === "No objeto de impuesto")],
-    ["SUBTOTAL EXENTO DE IVA", subtotal((s) => s.nombre === "Exento de IVA")],
-    ["SUBTOTAL SIN IMPUESTOS", t.totalSinImpuestos],
-    ["TOTAL DESCUENTO", t.totalDescuento],
-    ["ICE", t.ice],
-    ...(tarifasConIva.length > 0
-      ? tarifasConIva.map((s) => [`IVA ${s.nombre}`, s.valor] as [string, number])
-      : [["IVA 15%", totalIva] as [string, number]]),
-    ["IRBPNR", t.irbpnr],
-    ["PROPINA", t.propina],
-    ["VALOR TOTAL", t.importeTotal, true],
+const ANCHO_TOTALES = 210;
+
+/** Filas de subtotales por tarifa de IVA comunes a factura y nota de crédito. */
+function filasSubtotales(subtotales: SubtotalTarifa[], totalSinImpuestos: number, totalDescuento: number, ice: number) {
+  const suma = (filtro: (s: SubtotalTarifa) => boolean) => subtotales.filter(filtro).reduce((a, s) => a + s.base, 0);
+  const conIva = subtotales.filter((s) => s.tarifa > 0);
+  const filas: Array<[string, number, boolean?]> = [
+    ...(conIva.length > 0 ? conIva.map((s) => [`SUBTOTAL ${s.nombre}`, s.base] as [string, number]) : [["SUBTOTAL 15%", 0] as [string, number]]),
+    ["SUBTOTAL 0%", suma((s) => s.nombre === "0%")],
+    ["SUBTOTAL NO OBJETO DE IVA", suma((s) => s.nombre === "No objeto de impuesto")],
+    ["SUBTOTAL EXENTO DE IVA", suma((s) => s.nombre === "Exento de IVA")],
+    ["SUBTOTAL SIN IMPUESTOS", totalSinImpuestos],
+    ["TOTAL DESCUENTO", totalDescuento],
+    ["ICE", ice],
   ];
+  const iva: Array<[string, number]> =
+    conIva.length > 0
+      ? conIva.map((s) => [`IVA ${s.nombre}`, s.valor] as [string, number])
+      : [["IVA 15%", subtotales.reduce((a, s) => a + s.valor, 0)]];
+  return { filas, iva };
+}
 
-  const anchoTot = 210;
-  const xTot = MARGEN + UTIL - anchoTot;
-  const anchoIzq = UTIL - anchoTot - 12;
+/**
+ * Bloque inferior: totales a la derecha; información adicional y, opcionalmente, otra tabla
+ * (formas de pago) a la izquierda.
+ */
+function bloqueFinal(
+  L: Lienzo,
+  infoAdicional: Array<{ nombre: string; valor: string }>,
+  filasTotales: Array<[string, number, boolean?]>,
+  pagos?: FacturaLeida["pagos"],
+) {
+  const xTot = MARGEN + UTIL - ANCHO_TOTALES;
+  const anchoIzq = filasTotales.length > 0 ? UTIL - ANCHO_TOTALES - 12 : UTIL;
   const filaTot = 13;
 
-  // Alto de la información adicional para saber si cabe todo junto
-  const lineasInfo = f.infoAdicional.map(({ nombre, valor }) => ({
-    nombre,
-    ls: L.lineas(valor, anchoIzq - 110, 7.5),
-  }));
+  const lineasInfo = infoAdicional.map(({ nombre, valor }) => ({ nombre, ls: L.lineas(valor, anchoIzq - 110, 7.5) }));
   const altoInfo = lineasInfo.length > 0 ? 20 + lineasInfo.reduce((a, i) => a + i.ls.length * 9.5 + 2, 0) : 0;
-  const altoPagos = 18 + f.pagos.length * 13 + 6;
+  const altoPagos = pagos && pagos.length > 0 ? 18 + pagos.length * 13 + 6 : 0;
   const altoTot = filasTotales.length * filaTot;
   L.reservar(Math.max(altoTot, altoInfo + altoPagos + 10));
 
   const bloqueTop = L.y;
   filasTotales.forEach(([etq, valor, fuerte], i) => {
     const y = bloqueTop + i * filaTot;
-    L.caja(xTot, y, anchoTot - 62, filaTot, Boolean(fuerte));
-    L.caja(xTot + anchoTot - 62, y, 62, filaTot, Boolean(fuerte));
+    L.caja(xTot, y, ANCHO_TOTALES - 62, filaTot, Boolean(fuerte));
+    L.caja(xTot + ANCHO_TOTALES - 62, y, 62, filaTot, Boolean(fuerte));
     L.texto(etq, xTot + 4, y + 3, 7.5, Boolean(fuerte));
-    L.textoDerecha(dinero(valor), xTot + anchoTot - 4, y + 3, 7.5, Boolean(fuerte));
+    L.textoDerecha(dinero(valor), xTot + ANCHO_TOTALES - 4, y + 3, 7.5, Boolean(fuerte));
   });
 
   let yi = bloqueTop;
@@ -433,15 +512,14 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
     yi += altoInfo + 10;
   }
 
-  // Formas de pago
-  if (f.pagos.length > 0) {
+  if (pagos && pagos.length > 0) {
     const wValor = 60;
     L.caja(MARGEN, yi, anchoIzq - wValor, 16, true);
     L.caja(MARGEN + anchoIzq - wValor, yi, wValor, 16, true);
     L.texto("Forma de pago", MARGEN + 6, yi + 4, 7.5, true);
     L.textoDerecha("Valor", MARGEN + anchoIzq - 4, yi + 4, 7.5, true);
     yi += 16;
-    for (const p of f.pagos) {
+    for (const p of pagos) {
       const plazo = p.plazo ? ` (${p.plazo} ${p.unidadTiempo ?? ""})`.trimEnd() : "";
       L.caja(MARGEN, yi, anchoIzq - wValor, 13);
       L.caja(MARGEN + anchoIzq - wValor, yi, wValor, 13);
@@ -451,19 +529,79 @@ export async function dibujarRide(f: FacturaLeida, opciones: OpcionesRide = {}):
     }
   }
   L.y = Math.max(yi, bloqueTop + altoTot) + 12;
+}
 
-  // Pie de página en todas las hojas
-  const paginas = doc.getPages();
-  paginas.forEach((p, i) => {
-    const pie = textoSeguro(`Factura ${f.numero} - Clave de acceso ${f.claveAcceso} - Página ${i + 1} de ${paginas.length}`);
-    p.drawText(pie, { x: MARGEN, y: MARGEN / 2, size: 6.5, font: L.normal, color: GRIS });
-  });
+// ---------------------------------------------------------------------------
+// Cuerpos por tipo de comprobante
+// ---------------------------------------------------------------------------
 
-  return {
-    pdf: await doc.save(),
-    claveAcceso: f.claveAcceso,
-    numero: f.numero,
-    paginas: paginas.length,
-    advertencias,
-  };
+function cuerpoFactura(L: Lienzo, f: FacturaLeida) {
+  cajaDatos(L, [
+    ["Razón Social / Nombres y Apellidos:", f.comprador.razonSocial, "Identificación:", f.comprador.identificacion],
+    ["Fecha Emisión:", f.fechaEmision, "Guía de Remisión:", f.guiaRemision],
+    ["Dirección:", f.comprador.direccion],
+  ]);
+  tablaDetalle(L, f.detalles);
+  const t = f.totales;
+  const { filas, iva } = filasSubtotales(t.subtotalesPorTarifa, t.totalSinImpuestos, t.totalDescuento, t.ice);
+  bloqueFinal(
+    L,
+    f.infoAdicional,
+    [...filas, ...iva, ["IRBPNR", t.irbpnr], ["PROPINA", t.propina], ["VALOR TOTAL", t.importeTotal, true]],
+    f.pagos,
+  );
+}
+
+function cuerpoNotaCredito(L: Lienzo, n: NotaCreditoLeida) {
+  cajaDatos(L, [
+    ["Razón Social / Nombres y Apellidos:", n.comprador.razonSocial, "Identificación:", n.comprador.identificacion],
+    ["Fecha Emisión:", n.fechaEmision],
+    ["Comprobante que se modifica:", `${n.documentoModificado.nombre} ${n.documentoModificado.numero}`],
+    ["Fecha Emisión (Comprobante a modificar):", n.documentoModificado.fechaEmision],
+    ["Razón de Modificación:", n.motivo],
+  ]);
+  tablaDetalle(L, n.detalles);
+  const t = n.totales;
+  const { filas, iva } = filasSubtotales(t.subtotalesPorTarifa, t.totalSinImpuestos, t.totalDescuento, t.ice);
+  bloqueFinal(L, n.infoAdicional, [...filas, ...iva, ["VALOR TOTAL", t.valorModificacion, true]]);
+}
+
+function cuerpoRetencion(L: Lienzo, r: RetencionLeida) {
+  cajaDatos(L, [
+    ["Razón Social / Nombres y Apellidos:", r.sujetoRetenido.razonSocial, "Identificación:", r.sujetoRetenido.identificacion],
+    ["Fecha Emisión:", r.fechaEmision, "Ejercicio Fiscal:", r.periodoFiscal],
+  ]);
+  const columnas = [
+    { t: "Comprobante", w: 78, a: "izq" as const },
+    { t: "Número", w: 88, a: "izq" as const },
+    { t: "Fecha Emisión", w: 58, a: "izq" as const },
+    { t: "Ejercicio Fiscal", w: 52, a: "izq" as const },
+    { t: "Base Imponible para la Retención", w: 75, a: "der" as const },
+    { t: "Impuesto", w: 48, a: "izq" as const },
+    { t: "Código", w: 40, a: "izq" as const },
+    { t: "Porcentaje Retención", w: 0, a: "der" as const },
+    { t: "Valor Retenido", w: 58, a: "der" as const },
+  ];
+  columnas[7]!.w = UTIL - columnas.reduce((a, c) => a + c.w, 0);
+  tabla(
+    L,
+    columnas,
+    r.retenciones.map((x) => [
+      x.comprobante,
+      x.numero,
+      x.fechaEmision,
+      r.periodoFiscal,
+      dinero(x.baseImponible),
+      x.impuesto,
+      x.codigoRetencion,
+      `${Number(x.porcentaje.toFixed(2))}%`,
+      dinero(x.valorRetenido),
+    ]),
+  );
+  const porImpuesto = new Map<string, number>();
+  for (const x of r.retenciones) porImpuesto.set(x.impuesto, (porImpuesto.get(x.impuesto) ?? 0) + x.valorRetenido);
+  bloqueFinal(L, r.infoAdicional, [
+    ...[...porImpuesto].map(([imp, v]) => [`TOTAL RETENIDO ${imp}`, v] as [string, number]),
+    ["VALOR TOTAL RETENIDO", r.totalRetenido, true],
+  ]);
 }
