@@ -22,10 +22,14 @@ espera la autorización. También puedes usarlo como **librería TypeScript** si
 | `sri_validar_clave_acceso` | Verifica y desglosa una clave de acceso | No |
 | `sri_validar_identificacion` | Valida cédula / RUC (persona natural, sociedad privada, entidad pública) | No |
 | `sri_generar_factura_xml` | XML de factura **v1.1.0** con subtotales, descuentos, IVA por tarifa, pagos e info adicional | No |
-| `sri_generar_ride` | **RIDE en PDF** (la factura imprimible) con código de barras de la clave de acceso | No |
+| `sri_generar_nota_credito_xml` | XML de **nota de crédito v1.1.0** (devolución, descuento o anulación de una factura) | No |
+| `sri_generar_retencion_xml` | XML de **comprobante de retención v2.0.0** (renta, IVA e ISD por cada factura del proveedor) | No |
+| `sri_generar_ride` | **RIDE en PDF** de factura, nota de crédito o retención, con código de barras de la clave de acceso | No |
 | `sri_info_certificado` | Titular, emisor y vigencia del `.p12` configurado | No |
 | `sri_firmar_comprobante` | Firma **XAdES-BES** (enveloped, C14N, RSA-SHA1) de cualquier comprobante | No |
 | `sri_emitir_factura` | **Todo en uno**: genera → firma → envía → espera la autorización | Sí |
+| `sri_emitir_nota_credito` | Lo mismo para una nota de crédito | Sí |
+| `sri_emitir_retencion` | Lo mismo para un comprobante de retención | Sí |
 | `sri_enviar_comprobante` | Envía un XML **ya firmado** al web service de recepción | Sí |
 | `sri_consultar_autorizacion` | Consulta el estado de autorización por clave de acceso | Sí |
 
@@ -56,7 +60,8 @@ En Claude: *Settings → Connectors → Add custom connector* y pega la URL. En 
 ```
 
 Incluye `sri_generar_clave_acceso`, `sri_validar_clave_acceso`, `sri_validar_identificacion`,
-`sri_generar_factura_xml`, `sri_generar_ride` y `sri_consultar_autorizacion`. **Firmar y emitir solo se hace en la instalación local,
+`sri_generar_factura_xml`, `sri_generar_nota_credito_xml`, `sri_generar_retencion_xml`, `sri_generar_ride` y
+`sri_consultar_autorizacion`. **Firmar y emitir solo se hace en la instalación local,
 con tu propio certificado**: el servidor público nunca recibe ni guarda firmas electrónicas.
 
 Para desplegar tu propia copia: `npx wrangler login` y `npm run deploy`.
@@ -140,7 +145,7 @@ funciona menos firmar y emitir. Nunca subas tu `.p12` al repositorio (ya está e
 ## Uso como librería
 
 ```ts
-import { construirFactura, cargarCertificado, emitirComprobante, generarRideFactura, SriClient } from "mcp-sri-ecuador";
+import { construirFactura, cargarCertificado, emitirComprobante, generarRide, SriClient } from "mcp-sri-ecuador";
 
 const { xml, claveAcceso, totales, advertencias } = construirFactura({
   ambiente: "pruebas",
@@ -163,7 +168,7 @@ const resultado = await emitirComprobante({
 });
 // resultado.estado: "AUTORIZADO" | "NO AUTORIZADO" | "DEVUELTA" | "EN PROCESO"
 
-const ride = await generarRideFactura(resultado.xmlFirmado, {
+const ride = await generarRide(resultado.xmlFirmado, {
   numeroAutorizacion: resultado.numeroAutorizacion,
   fechaAutorizacion: resultado.fechaAutorizacion,
 });
@@ -172,8 +177,8 @@ const ride = await generarRideFactura(resultado.xmlFirmado, {
 
 ## RIDE en PDF
 
-`sri_generar_ride` arma la **representación impresa (RIDE)** de una factura a partir de su XML, lista para enviar
-al cliente o imprimir:
+`sri_generar_ride` arma la **representación impresa (RIDE)** de una factura, nota de crédito o comprobante de
+retención a partir de su XML, lista para enviar o imprimir:
 
 - Acepta la factura firmada o la **respuesta de autorización del SRI**; de esta última toma el número y la
   fecha de autorización.
@@ -184,6 +189,30 @@ al cliente o imprimir:
   se guarda directamente; solo se permiten rutas `.pdf`. En el servidor público el PDF viene dentro de la respuesta.
 
 <p align="center"><img src="docs/ride-ejemplo.png" alt="Ejemplo de RIDE generado por mcp-sri-ecuador" width="520"></p>
+
+## Nota de crédito y comprobante de retención
+
+- **Nota de crédito (v1.1.0):** indica la factura que se modifica (`documentoModificado`: número y fecha), el
+  `motivo` y los ítems que se devuelven o rebajan. Calcula subtotales e IVA por tarifa igual que la factura.
+  No se puede emitir a consumidor final.
+- **Comprobante de retención (v2.0.0, con documentos sustento):** por cada factura del proveedor indicas sus
+  bases por tarifa de IVA y las retenciones (`renta`, `iva` o `isd`, base y porcentaje); el valor retenido se
+  calcula solo.
+  - **IVA:** el código sale del porcentaje según la tabla 20 de la ficha técnica
+    (10 % → 9, 20 % → 10, 30 % → 1, 50 % → 11, 70 % → 2, 100 % → 3, 0 % → 7).
+  - **Renta e ISD:** indica el código del concepto (por ejemplo `312` o `3440`). Los porcentajes y códigos
+    cambian por resolución del SRI, así que el servidor no los asume.
+  - El periodo fiscal sale de la fecha de emisión si no lo indicas.
+
+### Validación contra los XSD oficiales
+
+Los XML de factura, nota de crédito y retención (sin firmar y firmados) se validan en CI contra los
+**XSD oficiales del SRI** (`test/xsd/`, con su origen y SHA-256). Para hacerlo a mano:
+
+```bash
+pip install lxml
+npx tsx scripts/ejemplos-xml.ts salida && python scripts/validar_xsd.py salida/*.xml
+```
 
 ## Flujo de facturación electrónica
 
@@ -202,8 +231,9 @@ en vez de fallar.
 - [x] **Firma XAdES-BES** con certificado `.p12`
 - [x] Herramienta `sri_emitir_factura` (generar → firmar → enviar → autorizar en un solo paso)
 - [ ] Prueba documentada con un certificado real en el ambiente de pruebas del SRI
-- [ ] Validación contra los XSD oficiales
-- [ ] Nota de crédito, nota de débito, comprobante de retención, guía de remisión, liquidación de compra
+- [x] Validación contra los XSD oficiales (tests y CI)
+- [x] Nota de crédito y comprobante de retención (con su RIDE)
+- [ ] Nota de débito, guía de remisión, liquidación de compra
 - [x] RIDE en PDF de la factura
 - [x] Publicación en npm (`npx mcp-sri-ecuador`) y en el [MCP Registry](https://registry.modelcontextprotocol.io)
 

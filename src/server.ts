@@ -3,9 +3,20 @@ import { z } from "zod";
 import type { Ambiente } from "./core/catalogos.js";
 import { emitirComprobante } from "./core/emision.js";
 import { construirFactura } from "./core/factura.js";
+import { construirNotaCredito } from "./core/notaCredito.js";
+import { construirRetencion } from "./core/retencion.js";
 import { describirCertificado, firmarComprobante, type Certificado } from "./core/firma.js";
 import { SriClient } from "./core/sriClient.js";
-import { ambienteSchema, error, facturaShape, json, VERSION, type OpcionesPublicas } from "./herramientas/comun.js";
+import {
+  ambienteSchema,
+  error,
+  facturaShape,
+  json,
+  notaCreditoShape,
+  retencionShape,
+  VERSION,
+  type OpcionesPublicas,
+} from "./herramientas/comun.js";
 import { registrarHerramientasPublicas } from "./herramientas/publicas.js";
 
 export { VERSION, type ClienteSri } from "./herramientas/comun.js";
@@ -101,6 +112,61 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
           esperaMs: opciones.esperaAutorizacionMs ?? 3000,
         });
         return json({ ambiente, totales: factura.totales, advertencias: factura.advertencias, ...resultado });
+      } catch (e) {
+        return error(e);
+      }
+    },
+  );
+
+  const intentosSchema = z.number().int().min(1).max(10).default(5).describe("Consultas de autorización antes de rendirse");
+  const emitir = (xml: string, claveAcceso: string, ambiente: Ambiente, intentos: number) =>
+    emitirComprobante({
+      xml,
+      claveAcceso,
+      certificado: certificado(),
+      cliente: crearCliente(ambiente),
+      intentos,
+      esperaMs: opciones.esperaAutorizacionMs ?? 3000,
+    });
+
+  server.registerTool(
+    "sri_emitir_nota_credito",
+    {
+      title: "Emitir nota de crédito electrónica",
+      description:
+        "Flujo completo de una nota de crédito: genera el XML, lo firma, lo envía al SRI y espera la autorización. " +
+        "En 'produccion' emite un comprobante tributario real: confirma los datos con el usuario antes de llamar.",
+      inputSchema: { ...notaCreditoShape, intentosAutorizacion: intentosSchema },
+      annotations: { destructiveHint: true, openWorldHint: true },
+    },
+    async ({ intentosAutorizacion, ...args }) => {
+      try {
+        const ambiente = args.ambiente ?? ambienteDefecto;
+        const nc = construirNotaCredito({ ...args, ambiente });
+        const resultado = await emitir(nc.xml, nc.claveAcceso, ambiente, intentosAutorizacion);
+        return json({ ambiente, totales: nc.totales, advertencias: nc.advertencias, ...resultado });
+      } catch (e) {
+        return error(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "sri_emitir_retencion",
+    {
+      title: "Emitir comprobante de retención electrónico",
+      description:
+        "Flujo completo de un comprobante de retención 2.0.0: genera el XML, lo firma, lo envía al SRI y espera la autorización. " +
+        "En 'produccion' emite un comprobante tributario real: confirma los datos con el usuario antes de llamar.",
+      inputSchema: { ...retencionShape, intentosAutorizacion: intentosSchema },
+      annotations: { destructiveHint: true, openWorldHint: true },
+    },
+    async ({ intentosAutorizacion, ...args }) => {
+      try {
+        const ambiente = args.ambiente ?? ambienteDefecto;
+        const ret = construirRetencion({ ...args, ambiente });
+        const resultado = await emitir(ret.xml, ret.claveAcceso, ambiente, intentosAutorizacion);
+        return json({ ambiente, totales: ret.totales, advertencias: ret.advertencias, ...resultado });
       } catch (e) {
         return error(e);
       }

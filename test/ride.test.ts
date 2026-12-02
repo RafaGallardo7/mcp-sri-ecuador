@@ -9,7 +9,7 @@ import { guardarPdf } from "../src/core/archivos.js";
 import { construirFactura, type DatosFactura } from "../src/core/factura.js";
 import { cargarCertificado, firmarComprobante } from "../src/core/firma.js";
 import { barrasCode128, codificarCode128 } from "../src/core/ride/code128.js";
-import { leerFactura } from "../src/core/ride/leerFactura.js";
+import { leerFactura } from "../src/core/ride/leerComprobante.js";
 import { generarRideFactura, textoSeguro } from "../src/core/ride/ride.js";
 import { crearServidor } from "../src/server.js";
 import { generarP12Prueba } from "./helpers/certificado.js";
@@ -130,7 +130,7 @@ describe("leerFactura", () => {
   });
 
   it("explica el error si no es una factura o el XML está roto", () => {
-    expect(() => leerFactura("<notaCredito><infoTributaria/></notaCredito>")).toThrow(/solo admite facturas/);
+    expect(() => leerFactura("<guiaRemision><infoTributaria/></guiaRemision>")).toThrow(/No se reconoce/);
     expect(() => leerFactura("<factura><sin-cerrar>")).toThrow(/XML inválido/);
   });
 });

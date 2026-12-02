@@ -3,10 +3,23 @@ import { z } from "zod";
 import { TIPOS_COMPROBANTE, type Ambiente } from "../core/catalogos.js";
 import { desglosarClaveAcceso, generarClaveAcceso, validarClaveAcceso } from "../core/claveAcceso.js";
 import { construirFactura } from "../core/factura.js";
+import { construirNotaCredito } from "../core/notaCredito.js";
+import { construirRetencion } from "../core/retencion.js";
 import { validarIdentificacion } from "../core/identificacion.js";
-import { generarRideFactura } from "../core/ride/ride.js";
+import { generarRide } from "../core/ride/ride.js";
 import { SriClient } from "../core/sriClient.js";
-import { ambienteSchema, enumDe, error, facturaShape, json, LIM, VERSION, type OpcionesPublicas } from "./comun.js";
+import {
+  ambienteSchema,
+  enumDe,
+  error,
+  facturaShape,
+  json,
+  LIM,
+  notaCreditoShape,
+  retencionShape,
+  VERSION,
+  type OpcionesPublicas,
+} from "./comun.js";
 
 /**
  * Herramientas que no necesitan certificado de firma. Este módulo no importa nada de firma,
@@ -95,6 +108,45 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
   );
 
   server.registerTool(
+    "sri_generar_nota_credito_xml",
+    {
+      title: "Generar XML de nota de crédito",
+      description:
+        "Construye el XML de una nota de crédito (versión 1.1.0) que modifica una factura: devolución, descuento o anulación. " +
+        "Calcula subtotales e IVA por tarifa; no firma ni envía. El comprador debe estar identificado (no consumidor final).",
+      inputSchema: notaCreditoShape,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        return json(construirNotaCredito({ ...args, ambiente: args.ambiente ?? ambienteDefecto }));
+      } catch (e) {
+        return error(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "sri_generar_retencion_xml",
+    {
+      title: "Generar XML de comprobante de retención",
+      description:
+        "Construye el XML de un comprobante de retención (versión 2.0.0, con documentos sustento) por las facturas de un proveedor. " +
+        "Calcula los valores retenidos de renta, IVA e ISD. Para IVA el código sale del porcentaje (10, 20, 30, 50, 70 o 100 %); " +
+        "para renta e ISD indica el código del concepto vigente. No firma ni envía.",
+      inputSchema: retencionShape,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        return json(construirRetencion({ ...args, ambiente: args.ambiente ?? ambienteDefecto }));
+      } catch (e) {
+        return error(e);
+      }
+    },
+  );
+
+  server.registerTool(
     "sri_consultar_autorizacion",
     {
       title: "Consultar autorización",
@@ -119,14 +171,14 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
   server.registerTool(
     "sri_generar_ride",
     {
-      title: "Generar RIDE (PDF) de una factura",
+      title: "Generar RIDE (PDF)",
       description:
-        "Genera el RIDE (representación impresa en PDF) de una factura electrónica a partir de su XML: " +
-        "la factura firmada o la respuesta de autorización del SRI (de ahí toma el número y la fecha de autorización). " +
-        "Incluye el código de barras de la clave de acceso, el detalle, los totales por tarifa de IVA, la información adicional y las formas de pago." +
+        "Genera el RIDE (representación impresa en PDF) de una factura, nota de crédito o comprobante de retención a partir de su XML: " +
+        "el comprobante firmado o la respuesta de autorización del SRI (de ahí toma el número y la fecha de autorización). " +
+        "Incluye el código de barras de la clave de acceso, el detalle o las retenciones, los totales y la información adicional." +
         (puedeGuardar ? " Con rutaSalida guarda el PDF en esa ruta." : " Devuelve el PDF dentro de la respuesta."),
       inputSchema: {
-        xml: z.string().max(LIM.xml).describe("XML de la factura (firmada o no) o la respuesta de autorización del SRI"),
+        xml: z.string().max(LIM.xml).describe("XML del comprobante (firmado o no) o la respuesta de autorización del SRI"),
         numeroAutorizacion: z.string().max(49).optional().describe("Si se omite: el de la respuesta del SRI o la clave de acceso"),
         fechaAutorizacion: z.string().max(40).optional().describe("Fecha y hora de autorización devuelta por el SRI"),
         logoBase64: z.string().max(LIM.logoBase64).optional().describe("Logo del emisor en PNG o JPG, en base64"),
@@ -139,13 +191,14 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
     async (args) => {
       try {
         const { xml, numeroAutorizacion, fechaAutorizacion, logoBase64 } = args;
-        const ride = await generarRideFactura(xml, {
+        const ride = await generarRide(xml, {
           ...(numeroAutorizacion ? { numeroAutorizacion } : {}),
           ...(fechaAutorizacion ? { fechaAutorizacion } : {}),
           ...(logoBase64 ? { logo: logoBase64 } : {}),
         });
         const rutaSalida = (args as { rutaSalida?: string }).rutaSalida;
         const resumen = {
+          tipo: ride.tipo,
           numero: ride.numero,
           claveAcceso: ride.claveAcceso,
           paginas: ride.paginas,

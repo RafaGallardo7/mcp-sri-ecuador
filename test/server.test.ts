@@ -26,15 +26,19 @@ describe("servidor MCP (end-to-end en memoria)", () => {
     return (r.content as Array<{ type: string; text: string }>)[0]!.text;
   }
 
-  it("expone las 10 herramientas", async () => {
+  it("expone las 14 herramientas", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "sri_consultar_autorizacion",
       "sri_emitir_factura",
+      "sri_emitir_nota_credito",
+      "sri_emitir_retencion",
       "sri_enviar_comprobante",
       "sri_firmar_comprobante",
       "sri_generar_clave_acceso",
       "sri_generar_factura_xml",
+      "sri_generar_nota_credito_xml",
+      "sri_generar_retencion_xml",
       "sri_generar_ride",
       "sri_info_certificado",
       "sri_validar_clave_acceso",
