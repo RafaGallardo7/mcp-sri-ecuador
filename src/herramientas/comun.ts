@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FORMAS_PAGO, TARIFAS_IVA, TIPOS_IDENTIFICACION, type Ambiente } from "../core/catalogos.js";
 import type { SriClient } from "../core/sriClient.js";
 
-export const VERSION = "0.4.2";
+export const VERSION = "0.5.0";
 
 export type ClienteSri = Pick<SriClient, "enviarComprobante" | "consultarAutorizacion">;
 
@@ -11,6 +11,11 @@ export interface OpcionesPublicas {
   ambientePorDefecto?: Ambiente;
   /** Fábrica del cliente SOAP (inyectable en tests). */
   crearCliente?: (ambiente: Ambiente) => ClienteSri;
+  /**
+   * Guarda un archivo en el equipo del usuario (solo en el servidor local por stdio).
+   * Si no se define, las herramientas devuelven los archivos dentro de la respuesta.
+   */
+  guardarArchivo?: (ruta: string, datos: Uint8Array) => Promise<string>;
 }
 
 /** Límites de largo tomados del XSD de comprobantes del SRI (y topes prácticos de seguridad). */
@@ -22,6 +27,10 @@ export const LIM = {
   pagos: 20,
   camposAdicionales: 15,
   monto: 1_000_000_000,
+  /** Tamaño máximo del XML aceptado por las herramientas (caracteres). */
+  xml: 500_000,
+  /** Tamaño máximo del logo en base64 (≈ 375 KB de imagen). */
+  logoBase64: 500_000,
 } as const;
 
 const texto = (max: number = LIM.texto) => z.string().max(max);

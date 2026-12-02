@@ -22,6 +22,7 @@ espera la autorización. También puedes usarlo como **librería TypeScript** si
 | `sri_validar_clave_acceso` | Verifica y desglosa una clave de acceso | No |
 | `sri_validar_identificacion` | Valida cédula / RUC (persona natural, sociedad privada, entidad pública) | No |
 | `sri_generar_factura_xml` | XML de factura **v1.1.0** con subtotales, descuentos, IVA por tarifa, pagos e info adicional | No |
+| `sri_generar_ride` | **RIDE en PDF** (la factura imprimible) con código de barras de la clave de acceso | No |
 | `sri_info_certificado` | Titular, emisor y vigencia del `.p12` configurado | No |
 | `sri_firmar_comprobante` | Firma **XAdES-BES** (enveloped, C14N, RSA-SHA1) de cualquier comprobante | No |
 | `sri_emitir_factura` | **Todo en uno**: genera → firma → envía → espera la autorización | Sí |
@@ -55,7 +56,7 @@ En Claude: *Settings → Connectors → Add custom connector* y pega la URL. En 
 ```
 
 Incluye `sri_generar_clave_acceso`, `sri_validar_clave_acceso`, `sri_validar_identificacion`,
-`sri_generar_factura_xml` y `sri_consultar_autorizacion`. **Firmar y emitir solo se hace en la instalación local,
+`sri_generar_factura_xml`, `sri_generar_ride` y `sri_consultar_autorizacion`. **Firmar y emitir solo se hace en la instalación local,
 con tu propio certificado**: el servidor público nunca recibe ni guarda firmas electrónicas.
 
 Para desplegar tu propia copia: `npx wrangler login` y `npm run deploy`.
@@ -139,7 +140,7 @@ funciona menos firmar y emitir. Nunca subas tu `.p12` al repositorio (ya está e
 ## Uso como librería
 
 ```ts
-import { construirFactura, cargarCertificado, emitirComprobante, SriClient } from "mcp-sri-ecuador";
+import { construirFactura, cargarCertificado, emitirComprobante, generarRideFactura, SriClient } from "mcp-sri-ecuador";
 
 const { xml, claveAcceso, totales, advertencias } = construirFactura({
   ambiente: "pruebas",
@@ -161,7 +162,28 @@ const resultado = await emitirComprobante({
   cliente: new SriClient({ ambiente: "pruebas" }),
 });
 // resultado.estado: "AUTORIZADO" | "NO AUTORIZADO" | "DEVUELTA" | "EN PROCESO"
+
+const ride = await generarRideFactura(resultado.xmlFirmado, {
+  numeroAutorizacion: resultado.numeroAutorizacion,
+  fechaAutorizacion: resultado.fechaAutorizacion,
+});
+// ride.pdf es un Uint8Array: guárdalo con fs.writeFile("factura.pdf", ride.pdf)
 ```
+
+## RIDE en PDF
+
+`sri_generar_ride` arma la **representación impresa (RIDE)** de una factura a partir de su XML, lista para enviar
+al cliente o imprimir:
+
+- Acepta la factura firmada o la **respuesta de autorización del SRI**; de esta última toma el número y la
+  fecha de autorización.
+- Incluye el **código de barras Code 128** de la clave de acceso, el detalle, los subtotales por tarifa de IVA,
+  la información adicional y las formas de pago. Si hay muchos ítems, continúa en otra página.
+- Logo opcional del emisor (PNG o JPG en base64).
+- En la instalación local puedes indicar `rutaSalida` (por ejemplo `C:/facturas/001-001-000000123.pdf`) y el PDF
+  se guarda directamente; solo se permiten rutas `.pdf`. En el servidor público el PDF viene dentro de la respuesta.
+
+<p align="center"><img src="docs/ride-ejemplo.png" alt="Ejemplo de RIDE generado por mcp-sri-ecuador" width="520"></p>
 
 ## Flujo de facturación electrónica
 
@@ -182,7 +204,7 @@ en vez de fallar.
 - [ ] Prueba documentada con un certificado real en el ambiente de pruebas del SRI
 - [ ] Validación contra los XSD oficiales
 - [ ] Nota de crédito, nota de débito, comprobante de retención, guía de remisión, liquidación de compra
-- [ ] RIDE en PDF
+- [x] RIDE en PDF de la factura
 - [x] Publicación en npm (`npx mcp-sri-ecuador`) y en el [MCP Registry](https://registry.modelcontextprotocol.io)
 
 ## Desarrollo

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0] - 2026-12-01
+
+### Añadido
+- **RIDE en PDF** de la factura: herramienta `sri_generar_ride` y función `generarRideFactura`.
+  - Acepta la factura firmada o la respuesta de autorización del SRI (toma el número y la fecha de autorización).
+  - Código de barras **Code 128** de la clave de acceso, generado sin dependencias y verificado con un lector real.
+  - Subtotales por tarifa de IVA, ICE, IRBPNR, propina, información adicional, formas de pago y logo opcional.
+  - Varias páginas cuando hay muchos ítems, con encabezado de tabla repetido y pie con número de página.
+  - Disponible también en el servidor público (devuelve el PDF en la respuesta). En la instalación local,
+    `rutaSalida` guarda el PDF en disco (solo rutas `.pdf`).
+- `leerFactura`: lee una factura del SRI desde su XML (firmado, sin firmar o dentro de la autorización).
+- `scripts/ride-ejemplo.ts` y una imagen de ejemplo en el README.
+
 ## [0.4.2] - 2026-12-01
 
 ### Cambiado

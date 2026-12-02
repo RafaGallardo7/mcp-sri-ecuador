@@ -26,7 +26,7 @@ describe("servidor MCP (end-to-end en memoria)", () => {
     return (r.content as Array<{ type: string; text: string }>)[0]!.text;
   }
 
-  it("expone las 9 herramientas", async () => {
+  it("expone las 10 herramientas", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "sri_consultar_autorizacion",
@@ -35,6 +35,7 @@ describe("servidor MCP (end-to-end en memoria)", () => {
       "sri_firmar_comprobante",
       "sri_generar_clave_acceso",
       "sri_generar_factura_xml",
+      "sri_generar_ride",
       "sri_info_certificado",
       "sri_validar_clave_acceso",
       "sri_validar_identificacion",

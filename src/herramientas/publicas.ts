@@ -4,6 +4,7 @@ import { TIPOS_COMPROBANTE, type Ambiente } from "../core/catalogos.js";
 import { desglosarClaveAcceso, generarClaveAcceso, validarClaveAcceso } from "../core/claveAcceso.js";
 import { construirFactura } from "../core/factura.js";
 import { validarIdentificacion } from "../core/identificacion.js";
+import { generarRideFactura } from "../core/ride/ride.js";
 import { SriClient } from "../core/sriClient.js";
 import { ambienteSchema, enumDe, error, facturaShape, json, LIM, VERSION, type OpcionesPublicas } from "./comun.js";
 
@@ -113,6 +114,70 @@ export function registrarHerramientasPublicas(server: McpServer, opciones: Opcio
       }
     },
   );
+
+  const puedeGuardar = typeof opciones.guardarArchivo === "function";
+  server.registerTool(
+    "sri_generar_ride",
+    {
+      title: "Generar RIDE (PDF) de una factura",
+      description:
+        "Genera el RIDE (representación impresa en PDF) de una factura electrónica a partir de su XML: " +
+        "la factura firmada o la respuesta de autorización del SRI (de ahí toma el número y la fecha de autorización). " +
+        "Incluye el código de barras de la clave de acceso, el detalle, los totales por tarifa de IVA, la información adicional y las formas de pago." +
+        (puedeGuardar ? " Con rutaSalida guarda el PDF en esa ruta." : " Devuelve el PDF dentro de la respuesta."),
+      inputSchema: {
+        xml: z.string().max(LIM.xml).describe("XML de la factura (firmada o no) o la respuesta de autorización del SRI"),
+        numeroAutorizacion: z.string().max(49).optional().describe("Si se omite: el de la respuesta del SRI o la clave de acceso"),
+        fechaAutorizacion: z.string().max(40).optional().describe("Fecha y hora de autorización devuelta por el SRI"),
+        logoBase64: z.string().max(LIM.logoBase64).optional().describe("Logo del emisor en PNG o JPG, en base64"),
+        ...(puedeGuardar
+          ? { rutaSalida: z.string().max(LIM.texto).optional().describe("Ruta donde guardar el PDF, p. ej. C:/facturas/001-001-000000123.pdf") }
+          : {}),
+      },
+      annotations: { readOnlyHint: !puedeGuardar },
+    },
+    async (args) => {
+      try {
+        const { xml, numeroAutorizacion, fechaAutorizacion, logoBase64 } = args;
+        const ride = await generarRideFactura(xml, {
+          ...(numeroAutorizacion ? { numeroAutorizacion } : {}),
+          ...(fechaAutorizacion ? { fechaAutorizacion } : {}),
+          ...(logoBase64 ? { logo: logoBase64 } : {}),
+        });
+        const rutaSalida = (args as { rutaSalida?: string }).rutaSalida;
+        const resumen = {
+          numero: ride.numero,
+          claveAcceso: ride.claveAcceso,
+          paginas: ride.paginas,
+          bytes: ride.pdf.length,
+          advertencias: ride.advertencias,
+          ...(rutaSalida && opciones.guardarArchivo ? { guardadoEn: await opciones.guardarArchivo(rutaSalida, ride.pdf) } : {}),
+        };
+        if (resumen.guardadoEn) return json(resumen);
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(resumen, null, 2) },
+            {
+              type: "resource" as const,
+              resource: {
+                uri: `sri://ride/${ride.claveAcceso}.pdf`,
+                mimeType: "application/pdf",
+                blob: aBase64(ride.pdf),
+              },
+            },
+          ],
+        };
+      } catch (e) {
+        return error(e);
+      }
+    },
+  );
+}
+
+function aBase64(bytes: Uint8Array): string {
+  let binario = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binario);
 }
 
 /** Servidor solo con herramientas públicas (sin firma ni emisión). */

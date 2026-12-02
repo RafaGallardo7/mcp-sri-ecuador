@@ -78,6 +78,7 @@ const HERRAMIENTAS = [
   ["sri_validar_clave_acceso", "Verifica y desglosa una clave de acceso"],
   ["sri_validar_identificacion", "Valida cédula o RUC"],
   ["sri_generar_factura_xml", "XML de factura 1.1.0 con IVA calculado"],
+  ["sri_generar_ride", "RIDE en PDF de una factura a partir de su XML"],
   ["sri_consultar_autorizacion", "Consulta la autorización de un comprobante en el SRI"],
 ] as const;
 

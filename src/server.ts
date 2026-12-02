@@ -35,7 +35,11 @@ export function crearServidor(opciones: OpcionesServidor = {}): McpServer {
   };
 
   const server = new McpServer({ name: "mcp-sri-ecuador", version: VERSION });
-  registrarHerramientasPublicas(server, { ambientePorDefecto: ambienteDefecto, crearCliente });
+  registrarHerramientasPublicas(server, {
+    ambientePorDefecto: ambienteDefecto,
+    crearCliente,
+    ...(opciones.guardarArchivo ? { guardarArchivo: opciones.guardarArchivo } : {}),
+  });
 
   server.registerTool(
     "sri_info_certificado",
